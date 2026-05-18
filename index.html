@@ -308,8 +308,9 @@ const { useState, useEffect, useMemo, useCallback } = React;
 
 // ===== Format helpers =====
 const formatCLP = (n) => {
-  if (n == null || isNaN(n)) return "—";
-  return "$" + Math.round(n).toLocaleString("es-CL");
+  const value = Number(n);
+  if (n == null || !Number.isFinite(value)) return "—";
+  return "$" + Math.round(value).toLocaleString("es-CL");
 };
 
 const AVAILABILITY = {
@@ -603,6 +604,7 @@ function Swatch({ item, size = 64, shape = "rounded", owned = false, onClick, se
 
 // ===== Icons =====
 const Icon = {
+  Home:   (p) => <svg {...p} width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 6.5L7 2.3L12 6.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/><path d="M3.5 6.1V11.5H10.5V6.1" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/><path d="M5.8 11.5V8.2H8.2V11.5" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/></svg>,
   Search: (p) => <svg {...p} width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="6" r="4" stroke="currentColor" strokeWidth="1.4"/><path d="M9.5 9.5L12 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
   X:      (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
   Plus:   (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2V10M2 6H10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
@@ -621,13 +623,14 @@ const Icon = {
 };
 
 // ===== Detail panel =====
-function DetailPanel({ item, inventory, onUpdate, onClose, spools = [], onCreateSpool, onOpenSpools, onSetArchived }) {
+function DetailPanel({ item, inventory, onUpdate, onDelete, onClose, spools = [], onCreateSpool, onOpenSpools, onSetArchived }) {
   if (!item) return null;
   const inv = inventory[item.id] || { owned: false, quantity: 0, customPrice: null, availability: "in-stock", notes: "" };
   const allMySpools = spools.filter((s) => s.filamentId === item.id);
   const mySpools = allMySpools.filter((s) => !s.archived);
   const archivedSpools = allMySpools.filter((s) => s.archived);
   const totalRemaining = mySpools.reduce((sum, s) => sum + spoolRemaining(s), 0);
+  const isOwned = mySpools.length > 0 || !!inv.owned || (inv.quantity || 0) > 0;
 
   const setField = (field, value) => {
     onUpdate(item.id, { ...inv, [field]: value });
@@ -640,7 +643,7 @@ function DetailPanel({ item, inventory, onUpdate, onClose, spools = [], onCreate
     <aside className="detail-panel" role="dialog" aria-label={`Detalles ${item.name}`}>
       <div className="detail-head">
         <div className="detail-head-swatch">
-          <Swatch item={item} size={80} shape="rounded" owned={inv.owned} />
+          <Swatch item={item} size={80} shape="rounded" owned={isOwned} />
         </div>
         <div className="detail-head-text">
           <div className="detail-family">
@@ -656,51 +659,58 @@ function DetailPanel({ item, inventory, onUpdate, onClose, spools = [], onCreate
       </div>
 
       <div className="detail-body">
-        <div className="field-row">
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={inv.owned}
-              onChange={(e) => setField("owned", e.target.checked)}
-            />
-            <span className="switch-track"><span className="switch-thumb" /></span>
-            <span className="switch-label">
-              {inv.owned ? "Lo tengo en mi inventario" : "No lo tengo"}
-            </span>
-          </label>
-        </div>
+        {mySpools.length === 0 && (
+          <>
+            <div className="field-row">
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={!!inv.owned || (inv.quantity || 0) > 0}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    onUpdate(item.id, { ...inv, owned: checked, quantity: checked ? Math.max(1, parseInt(inv.quantity) || 0) : 0 });
+                  }}
+                />
+                <span className="switch-track"><span className="switch-thumb" /></span>
+                <span className="switch-label">
+                  {isOwned ? "Lo tengo en mi inventario" : "No lo tengo"}
+                </span>
+              </label>
+            </div>
 
-        <div className="field-row field-row--split">
-          <div className="field-label">Rollos</div>
-          <div className="stepper">
-            <button
-              className="stepper-btn"
-              onClick={() => {
-                const next = Math.max(0, (inv.quantity || 0) - 1);
-                onUpdate(item.id, { ...inv, quantity: next, owned: next > 0 ? inv.owned : false });
-              }}
-              aria-label="Disminuir"
-            ><Icon.Minus /></button>
-            <input
-              type="number"
-              className="stepper-input"
-              value={inv.quantity || 0}
-              min="0"
-              onChange={(e) => {
-                const v = Math.max(0, parseInt(e.target.value) || 0);
-                onUpdate(item.id, { ...inv, quantity: v, owned: v > 0 ? true : inv.owned });
-              }}
-            />
-            <button
-              className="stepper-btn"
-              onClick={() => {
-                const next = (inv.quantity || 0) + 1;
-                onUpdate(item.id, { ...inv, quantity: next, owned: true });
-              }}
-              aria-label="Aumentar"
-            ><Icon.Plus /></button>
-          </div>
-        </div>
+            <div className="field-row field-row--split">
+              <div className="field-label">Rollos manuales</div>
+              <div className="stepper">
+                <button
+                  className="stepper-btn"
+                  onClick={() => {
+                    const next = Math.max(0, (inv.quantity || 0) - 1);
+                    onUpdate(item.id, { ...inv, quantity: next, owned: next > 0 });
+                  }}
+                  aria-label="Disminuir"
+                ><Icon.Minus /></button>
+                <input
+                  type="number"
+                  className="stepper-input"
+                  value={inv.quantity || 0}
+                  min="0"
+                  onChange={(e) => {
+                    const v = Math.max(0, parseInt(e.target.value) || 0);
+                    onUpdate(item.id, { ...inv, quantity: v, owned: v > 0 });
+                  }}
+                />
+                <button
+                  className="stepper-btn"
+                  onClick={() => {
+                    const next = (inv.quantity || 0) + 1;
+                    onUpdate(item.id, { ...inv, quantity: next, owned: true });
+                  }}
+                  aria-label="Aumentar"
+                ><Icon.Plus /></button>
+              </div>
+            </div>
+          </>
+        )}
 
         <div className="field-row field-row--split">
           <div className="field-label">
@@ -834,6 +844,26 @@ function DetailPanel({ item, inventory, onUpdate, onClose, spools = [], onCreate
         <div className="detail-footer">
           {item.code && <div className="detail-id">Código Bambu · <code>{item.code}</code></div>}
           <div className="detail-id">ID · <code>{item.id}</code></div>
+          {item.custom && onDelete && (
+            <>
+              <button
+                type="button"
+                className="btn btn-danger detail-delete-btn"
+                disabled={allMySpools.length > 0}
+                title={allMySpools.length > 0 ? "Elimina sus carretes antes de borrar este color" : ""}
+                onClick={() => {
+                  if (window.confirm(`¿Eliminar "${item.name}" del catálogo personalizado?`)) onDelete(item.id);
+                }}
+              >
+                <Icon.Trash /> Eliminar personalizado
+              </button>
+              {allMySpools.length > 0 && (
+                <div className="form-help form-help--warn">
+                  No se puede eliminar mientras tenga carretes asociados.
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
     </aside>
@@ -1432,15 +1462,17 @@ function SpoolCard({ spool, filament, onAddEntry, onRemoveEntry, onDelete, onSet
   const remaining = spoolRemaining(spool);
   const pctUsed = spool.initialG > 0 ? Math.min(100, (used / spool.initialG) * 100) : 0;
   const pctRem = 100 - pctUsed;
+  const gramsValue = parseGrams(grams);
+  const usageTooHigh = isFinite(gramsValue) && gramsValue > remaining;
+  const canAddUsage = isFinite(gramsValue) && gramsValue > 0 && gramsValue <= remaining;
 
   const add = (e) => {
     e.preventDefault();
-    const g = parseGrams(grams);
-    if (!isFinite(g) || g <= 0) return;
+    if (!canAddUsage) return;
     onAddEntry(spool.id, {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       date: date || todayISO(),
-      grams: g,
+      grams: gramsValue,
       note: note.trim(),
     });
     setGrams("");
@@ -1547,12 +1579,17 @@ function SpoolCard({ spool, filament, onAddEntry, onRemoveEntry, onDelete, onSet
         </div>
       ) : (
         <form className="spool-add" onSubmit={add}>
-          <input type="text" inputMode="decimal" className="form-input" placeholder="Gramos usados" value={grams} onChange={(e) => setGrams(e.target.value)} />
+          <input type="text" inputMode="decimal" className="form-input" placeholder="Gramos usados" value={grams} onChange={(e) => setGrams(e.target.value)} title={`Máximo disponible: ${formatG(remaining)}`} />
           <input type="text" className="form-input" placeholder="Nota / proyecto (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
           <input type="date" className="form-input spool-add-date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <button type="submit" className="btn btn-primary" disabled={!isFinite(parseGrams(grams)) || parseGrams(grams) <= 0}>
+          <button type="submit" className="btn btn-primary" disabled={!canAddUsage} title={usageTooHigh ? `Máximo disponible: ${formatG(remaining)}` : ""}>
             <Icon.Minus /> Registrar
           </button>
+          {usageTooHigh && (
+            <div className="form-help form-help--warn spool-add-warning">
+              No puedes registrar más de {formatG(remaining)} restantes.
+            </div>
+          )}
         </form>
       )}
 
@@ -1883,11 +1920,12 @@ const CALC_DEFAULTS = {
   postProcessing: 0,
   packaging: 500,
   marginPct: 60,
+  marginMode: "markup", // "markup" = recargo sobre costo, "margin" = margen sobre precio
   ivaPct: 19,
   includeIva: false,
 };
 
-function CalculatorView({ calc, setCalc, data, inventory }) {
+function CalculatorView({ calc, setCalc, data, inventory, ownedIds }) {
   const set = (k, v) => setCalc((c) => ({ ...c, [k]: v }));
   const num = (v, fallback = 0) => {
     const n = parseFloat(v);
@@ -1895,11 +1933,8 @@ function CalculatorView({ calc, setCalc, data, inventory }) {
   };
 
   const ownedFilaments = useMemo(
-    () => data.filter((f) => {
-      const inv = inventory[f.id];
-      return inv?.owned || (inv?.quantity || 0) > 0;
-    }),
-    [data, inventory]
+    () => data.filter((f) => ownedIds.has(f.id)),
+    [data, ownedIds]
   );
 
   const selectedFilament = calc.filamentId ? data.find((f) => f.id === calc.filamentId) : null;
@@ -1937,9 +1972,21 @@ function CalculatorView({ calc, setCalc, data, inventory }) {
   const failureAdjusted = baseCost * (1 + failurePct / 100);
   const totalCost = failureAdjusted;
 
-  const priceBeforeIva = totalCost * (1 + marginPct / 100);
+  const m = marginPct / 100;
+  const marginMode = calc.marginMode === "margin" ? "margin" : "markup";
+  const marginInvalid = marginMode === "margin" && m >= 1;
+  let priceBeforeIva;
+  if (marginInvalid) {
+    priceBeforeIva = NaN;
+  } else if (marginMode === "margin") {
+    priceBeforeIva = totalCost / (1 - m);
+  } else {
+    priceBeforeIva = totalCost * (1 + m);
+  }
   const finalPrice = calc.includeIva ? priceBeforeIva * (1 + ivaPct / 100) : priceBeforeIva;
   const profit = priceBeforeIva - totalCost;
+  const effectiveMarginPct = Number.isFinite(priceBeforeIva) && priceBeforeIva > 0 ? (profit / priceBeforeIva) * 100 : 0;
+  const effectiveMarkupPct = Number.isFinite(profit) && totalCost > 0 ? (profit / totalCost) * 100 : 0;
 
   const rows = [
     { label: "Filamento", value: filamentCost, hint: `${grams} g × ${formatCLP(pricePerKg / 1000)}/g` },
@@ -2089,9 +2136,44 @@ function CalculatorView({ calc, setCalc, data, inventory }) {
         <section className="calc-card">
           <h3 className="calc-section-title">Margen y precio</h3>
           <div className="form-row">
-            <label className="form-label">Margen de utilidad (%)</label>
-            <input type="number" className="form-input" value={calc.marginPct}
+            <label className="form-label">Modo de cálculo</label>
+            <div className="pill-group" role="radiogroup">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={marginMode === "markup"}
+                className={`pill ${marginMode === "markup" ? "pill--active" : ""}`}
+                onClick={() => set("marginMode", "markup")}
+                title="precio = costo × (1 + recargo)"
+              >Recargo sobre costo</button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={marginMode === "margin"}
+                className={`pill ${marginMode === "margin" ? "pill--active" : ""}`}
+                onClick={() => set("marginMode", "margin")}
+                title="precio = costo ÷ (1 − margen)"
+              >Margen sobre precio</button>
+            </div>
+          </div>
+          <div className="form-row">
+            <label className="form-label">
+              {marginMode === "margin" ? "Margen sobre precio (%)" : "Recargo sobre costo (%)"}
+              <span className="field-hint">
+                {marginInvalid
+                  ? "Debe ser menor a 100%"
+                  : marginMode === "margin"
+                  ? `Equivale a ${effectiveMarkupPct.toFixed(1)}% de recargo`
+                  : `Equivale a ${effectiveMarginPct.toFixed(1)}% de margen`}
+              </span>
+            </label>
+            <input type="number" className="form-input" value={calc.marginPct} min="0" max={marginMode === "margin" ? "99.9" : undefined}
               onChange={(e) => set("marginPct", e.target.value)} />
+            {marginInvalid && (
+              <div className="form-help form-help--warn">
+                En modo margen sobre precio, el porcentaje debe ser menor a 100.
+              </div>
+            )}
           </div>
           <div className="form-row--split">
             <div className="form-row">
@@ -2161,6 +2243,213 @@ function CalculatorView({ calc, setCalc, data, inventory }) {
   );
 }
 
+// ===== Dashboard view =====
+function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, setActiveFamily, setSelectedId, onNewSpool }) {
+  const filamentById = useMemo(() => {
+    const m = new Map();
+    for (const f of data) m.set(f.id, f);
+    return m;
+  }, [data]);
+
+  const activeSpools = useMemo(() => spools.filter((s) => !s.archived), [spools]);
+  const amsBySlot = useMemo(() => {
+    const m = new Map();
+    for (const sp of activeSpools) if (sp.amsSlot) m.set(sp.amsSlot, sp);
+    return m;
+  }, [activeSpools]);
+
+  const totals = useMemo(() => {
+    let remaining = 0, used = 0, initial = 0, sealed = 0;
+    for (const sp of activeSpools) {
+      remaining += spoolRemaining(sp);
+      used += spoolUsed(sp);
+      initial += sp.initialG || 0;
+      if (sp.sealed) sealed += 1;
+    }
+    return { remaining, used, initial, sealed };
+  }, [activeSpools]);
+
+  const lowSpools = useMemo(() => activeSpools
+    .filter((sp) => !sp.sealed && spoolRemaining(sp) <= Math.max(120, (sp.initialG || 0) * 0.18))
+    .sort((a, b) => spoolRemaining(a) - spoolRemaining(b))
+    .slice(0, 5), [activeSpools]);
+
+  const familyRows = useMemo(() => {
+    const rows = new Map();
+    for (const f of data) {
+      if (!rows.has(f.family)) rows.set(f.family, { family: f.family, total: 0, owned: 0, spools: 0, remaining: 0 });
+      const row = rows.get(f.family);
+      const sp = spoolStatsByFilament.get(f.id);
+      row.total += 1;
+      if (sp && sp.count > 0) {
+        row.owned += 1;
+        row.spools += sp.count;
+        row.remaining += sp.totalRemaining;
+      }
+    }
+    return Array.from(rows.values())
+      .sort((a, b) => b.spools - a.spools || b.owned - a.owned || a.family.localeCompare(b.family))
+      .slice(0, 6);
+  }, [data, spoolStatsByFilament]);
+
+  const recentSpools = useMemo(() => activeSpools
+    .slice()
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
+    .slice(0, 4), [activeSpools]);
+
+  const goCatalog = (family) => {
+    setActiveFamily(family || "Todos");
+    setSelectedId(null);
+    setView("catalog");
+  };
+
+  return (
+    <div className="dashboard">
+      <section className="dashboard-hero">
+        <div>
+          <div className="section-kicker">Resumen operativo</div>
+          <h2>Inventario de filamentos</h2>
+          <p>{stats.ownedTypes} materiales en uso, {activeSpools.length} carretes activos y {formatG(totals.remaining)} disponibles.</p>
+        </div>
+        <div className="dashboard-hero-actions">
+          <button className="btn btn-secondary" onClick={() => goCatalog("Todos")}><Icon.Grid /> Ver catálogo</button>
+          <button className="btn btn-primary" onClick={onNewSpool}><Icon.Plus /> Nuevo carrete</button>
+        </div>
+      </section>
+
+      <section className="dashboard-metrics" aria-label="Métricas de inventario">
+        <div className="metric-card">
+          <span className="metric-label">Rollos activos</span>
+          <strong>{activeSpools.length}</strong>
+          <span>{totals.sealed} sellados</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Disponible</span>
+          <strong>{(totals.remaining / 1000).toLocaleString("es-CL", { maximumFractionDigits: 1 })} kg</strong>
+          <span>{formatG(totals.used)} usados</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Invertido</span>
+          <strong>{formatCLP(stats.invested)}</strong>
+          <span>{stats.ownedTypes} tipos distintos</span>
+        </div>
+        <div className={`metric-card ${lowSpools.length > 0 ? "metric-card--warn" : ""}`}>
+          <span className="metric-label">Bajos</span>
+          <strong>{lowSpools.length}</strong>
+          <span>{lowSpools.length ? "requieren atención" : "sin alertas"}</span>
+        </div>
+      </section>
+
+      <section className="dashboard-grid">
+        <div className="dashboard-panel dashboard-panel--wide">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">AMS</div>
+              <h3>Slots cargados</h3>
+            </div>
+            <button className="link-btn" onClick={() => setView("spools")}>Ver carretes</button>
+          </div>
+          <div className="ams-board">
+            {AMS_SLOTS.map((slot) => {
+              const sp = amsBySlot.get(slot);
+              const filament = sp ? filamentById.get(sp.filamentId) : null;
+              const remaining = sp ? spoolRemaining(sp) : 0;
+              const pct = sp && sp.initialG > 0 ? Math.round((remaining / sp.initialG) * 100) : 0;
+              return (
+                <button
+                  key={slot}
+                  className={`ams-slot ${sp ? "ams-slot--loaded" : ""}`}
+                  onClick={() => setView("spools")}
+                  title={filament ? `${slot}: ${filament.name}` : `${slot}: vacío`}
+                >
+                  <span className="ams-slot-name">{slot}</span>
+                  <span className="ams-slot-swatch" style={{ background: filament ? (filament.color2 ? `linear-gradient(135deg, ${filament.color} 0%, ${filament.color} 48%, ${filament.color2} 52%, ${filament.color2} 100%)` : filament.color) : "transparent" }} />
+                  <span className="ams-slot-title">{filament ? filament.name : "Vacío"}</span>
+                  <span className="ams-slot-meta">{sp ? `${formatG(remaining)} · ${pct}%` : "Sin carrete"}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="dashboard-panel">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Alertas</div>
+              <h3>Carretes bajos</h3>
+            </div>
+          </div>
+          <div className="compact-list">
+            {lowSpools.length === 0 ? (
+              <div className="compact-empty">No hay carretes bajos.</div>
+            ) : lowSpools.map((sp) => {
+              const filament = filamentById.get(sp.filamentId);
+              return (
+                <button key={sp.id} className="compact-row" onClick={() => setView("spools")}>
+                  <span className="compact-swatch" style={{ background: filament ? filament.color : "var(--muted)" }} />
+                  <span>
+                    <strong>{filament ? filament.name : "Filamento eliminado"}</strong>
+                    <small>{formatG(spoolRemaining(sp))} restantes</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="dashboard-panel dashboard-panel--wide">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Catálogo</div>
+              <h3>Materiales principales</h3>
+            </div>
+          </div>
+          <div className="material-table">
+            {familyRows.map((row) => (
+              <button key={row.family} className="material-row" onClick={() => goCatalog(row.family)}>
+                <span className="material-name">{row.family}</span>
+                <span>{row.owned}/{row.total} colores</span>
+                <span>{row.spools} carretes</span>
+                <strong>{formatG(row.remaining)}</strong>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="dashboard-panel">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Actividad</div>
+              <h3>Últimos carretes</h3>
+            </div>
+          </div>
+          <div className="compact-list">
+            {recentSpools.length === 0 ? (
+              <div className="compact-empty">Crea un carrete para iniciar el control real.</div>
+            ) : recentSpools.map((sp) => {
+              const filament = filamentById.get(sp.filamentId);
+              return (
+                <button key={sp.id} className="compact-row" onClick={() => {
+                  if (!filament) return;
+                  setActiveFamily(filament.family);
+                  setSelectedId(filament.id);
+                  setView("catalog");
+                }}>
+                  <span className="compact-swatch" style={{ background: filament ? filament.color : "var(--muted)" }} />
+                  <span>
+                    <strong>{filament ? filament.name : "Filamento eliminado"}</strong>
+                    <small>{sp.label || `${formatG(sp.initialG)} iniciales`}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 // ===== App =====
 function App() {
   const [inventory, setInventory] = useLocal(STORAGE_KEY, {});
@@ -2171,9 +2460,9 @@ function App() {
   const [selectedId, setSelectedId] = useState(null);
   const [query, setQuery] = useState("");
   const [activeFamily, setActiveFamily] = useState("Todos");
-  const [ownedOnly, setOwnedOnly] = useState(true);
+  const [ownedOnly, setOwnedOnly] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
-  const [view, setView] = useState("catalog"); // "catalog" | "spools" | "calculator"
+  const [view, setView] = useState("dashboard"); // "dashboard" | "catalog" | "spools" | "calculator"
   const [showNewSpool, setShowNewSpool] = useState(false);
   const [newSpoolFilamentId, setNewSpoolFilamentId] = useState("");
 
@@ -2316,30 +2605,6 @@ function App() {
     return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
   }, [data]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return data.filter((f) => {
-      if (activeFamily !== "Todos" && f.family !== activeFamily) return false;
-      if (ownedOnly && !(inventory[f.id]?.owned)) return false;
-      if (q) {
-        const hay = `${f.family} ${f.line} ${f.name} ${f.color} ${f.code || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [data, query, activeFamily, ownedOnly, inventory]);
-
-  const grouped = useMemo(() => {
-    const byFamily = new Map();
-    for (const f of filtered) {
-      if (!byFamily.has(f.family)) byFamily.set(f.family, new Map());
-      const lines = byFamily.get(f.family);
-      if (!lines.has(f.line)) lines.set(f.line, []);
-      lines.get(f.line).push(f);
-    }
-    return byFamily;
-  }, [filtered]);
-
   const spoolStatsByFilament = useMemo(() => {
     const m = new Map();
     for (const sp of spools) {
@@ -2354,6 +2619,41 @@ function App() {
     }
     return m;
   }, [spools]);
+
+  const ownedIds = useMemo(() => {
+    const s = new Set();
+    for (const [id, inv] of Object.entries(inventory || {})) {
+      if (inv?.owned || (inv?.quantity || 0) > 0) s.add(id);
+    }
+    for (const [id, stats] of spoolStatsByFilament) {
+      if (stats.count > 0) s.add(id);
+    }
+    return s;
+  }, [inventory, spoolStatsByFilament]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return data.filter((f) => {
+      if (activeFamily !== "Todos" && f.family !== activeFamily) return false;
+      if (ownedOnly && !ownedIds.has(f.id)) return false;
+      if (q) {
+        const hay = `${f.family} ${f.line} ${f.name} ${f.color} ${f.code || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data, query, activeFamily, ownedOnly, ownedIds]);
+
+  const grouped = useMemo(() => {
+    const byFamily = new Map();
+    for (const f of filtered) {
+      if (!byFamily.has(f.family)) byFamily.set(f.family, new Map());
+      const lines = byFamily.get(f.family);
+      if (!lines.has(f.line)) lines.set(f.line, []);
+      lines.get(f.line).push(f);
+    }
+    return byFamily;
+  }, [filtered]);
 
   const spoolCountByLine = useMemo(() => {
     const filamentById = new Map();
@@ -2372,19 +2672,48 @@ function App() {
   const stats = useMemo(() => {
     let ownedTypes = 0, rolls = 0, invested = 0;
     for (const f of data) {
+      const sp = spoolStatsByFilament.get(f.id);
       const inv = inventory[f.id];
-      if (inv?.owned || (inv?.quantity || 0) > 0) ownedTypes += 1;
-      if (inv?.quantity) rolls += inv.quantity;
-      if (inv?.quantity) invested += (inv.customPrice != null ? inv.customPrice : f.priceCLP) * inv.quantity;
+      const rawPrice = inv?.customPrice != null ? Number(inv.customPrice) : Number(f.priceCLP);
+      const price = Number.isFinite(rawPrice) ? rawPrice : 0;
+      if (sp && sp.count > 0) {
+        ownedTypes += 1;
+        rolls += sp.count;
+        invested += price * (sp.totalInitial / weightToGrams(f.weight));
+        continue;
+      }
+      if (inv?.owned || (inv?.quantity || 0) > 0) {
+        const quantity = Math.max(0, parseInt(inv.quantity) || 0);
+        ownedTypes += 1;
+        rolls += quantity;
+        invested += price * quantity;
+      }
     }
     return { ownedTypes, rolls, invested, total: data.length };
-  }, [data, inventory]);
+  }, [data, inventory, spoolStatsByFilament]);
 
   const updateInventory = useCallback((id, patch) => {
     setInventory((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), ...patch } }));
   }, []);
 
   const selected = selectedId ? data.find((f) => f.id === selectedId) : null;
+  const activeSpoolCount = spools.filter((s) => !s.archived).length;
+  const viewTitle =
+    view === "dashboard"
+      ? "Dashboard"
+      : view === "spools"
+        ? "Carretes"
+        : view === "calculator"
+          ? "Calculadora"
+          : (activeFamily === "Todos" ? "Catálogo" : activeFamily);
+  const viewSub =
+    view === "dashboard"
+      ? "Resumen de inventario, AMS y alertas."
+      : view === "spools"
+        ? `${spools.length} carrete${spools.length === 1 ? "" : "s"} registrado${spools.length === 1 ? "" : "s"}`
+        : view === "calculator"
+          ? "Costo real, margen, IVA y precio sugerido."
+          : `${filtered.length} filamento${filtered.length === 1 ? "" : "s"}${ownedOnly ? " · solo los que tengo" : ""}${query ? ` · "${query}"` : ""}`;
 
   return (
     <div className={`app ${selected ? "app--detail-open" : ""}`}>
@@ -2397,57 +2726,67 @@ function App() {
           </div>
         </div>
 
-        <div className="nav-section">Vistas</div>
-        <button
-          className={`nav-item ${view === "catalog" ? "nav-item--active" : ""}`}
-          onClick={() => setView("catalog")}
-        >
-          <span><Icon.Grid /> &nbsp;Catálogo</span>
-        </button>
-        <button
-          className={`nav-item ${view === "spools" ? "nav-item--active" : ""}`}
-          onClick={() => setView("spools")}
-        >
-          <span><Icon.Spool /> &nbsp;Carretes</span>
-          <span className="nav-count">{spools.filter((s) => !s.archived).length}</span>
-        </button>
-        <button
-          className={`nav-item ${view === "calculator" ? "nav-item--active" : ""}`}
-          onClick={() => setView("calculator")}
-        >
-          <span><Icon.Sliders /> &nbsp;Calculadora</span>
-        </button>
+        <div className="primary-nav">
+          <div className="nav-section">Vistas</div>
+          <button
+            className={`nav-item ${view === "dashboard" ? "nav-item--active" : ""}`}
+            onClick={() => { setView("dashboard"); setSelectedId(null); }}
+          >
+            <span><Icon.Home /> &nbsp;Dashboard</span>
+          </button>
+          <button
+            className={`nav-item ${view === "catalog" ? "nav-item--active" : ""}`}
+            onClick={() => setView("catalog")}
+          >
+            <span><Icon.Grid /> &nbsp;Catálogo</span>
+          </button>
+          <button
+            className={`nav-item ${view === "spools" ? "nav-item--active" : ""}`}
+            onClick={() => { setView("spools"); setSelectedId(null); }}
+          >
+            <span><Icon.Spool /> &nbsp;Carretes</span>
+            <span className="nav-count">{spools.filter((s) => !s.archived).length}</span>
+          </button>
+          <button
+            className={`nav-item ${view === "calculator" ? "nav-item--active" : ""}`}
+            onClick={() => { setView("calculator"); setSelectedId(null); }}
+          >
+            <span><Icon.Sliders /> &nbsp;Calculadora</span>
+          </button>
+        </div>
 
-        <button
-          className={`nav-section nav-section--toggle ${tweaks.familiesCollapsed ? "is-collapsed" : ""}`}
-          onClick={() => setTweaks((t) => ({ ...t, familiesCollapsed: !t.familiesCollapsed }))}
-          aria-expanded={!tweaks.familiesCollapsed}
-          title={tweaks.familiesCollapsed ? "Mostrar familias" : "Ocultar familias"}
-        >
-          <span>Familias</span>
-          <Icon.Chevron />
-        </button>
-        {!tweaks.familiesCollapsed && (
-          <>
-            <button
-              className={`nav-item ${view === "catalog" && activeFamily === "Todos" ? "nav-item--active" : ""}`}
-              onClick={() => { setView("catalog"); setActiveFamily("Todos"); }}
-            >
-              <span>Todos</span>
-              <span className="nav-count">{data.length}</span>
-            </button>
-            {families.map((f) => (
+        <div className="family-nav">
+          <button
+            className={`nav-section nav-section--toggle ${tweaks.familiesCollapsed ? "is-collapsed" : ""}`}
+            onClick={() => setTweaks((t) => ({ ...t, familiesCollapsed: !t.familiesCollapsed }))}
+            aria-expanded={!tweaks.familiesCollapsed}
+            title={tweaks.familiesCollapsed ? "Mostrar familias" : "Ocultar familias"}
+          >
+            <span>Familias</span>
+            <Icon.Chevron />
+          </button>
+          {!tweaks.familiesCollapsed && (
+            <>
               <button
-                key={f.name}
-                className={`nav-item ${view === "catalog" && activeFamily === f.name ? "nav-item--active" : ""}`}
-                onClick={() => { setView("catalog"); setActiveFamily(f.name); }}
+                className={`nav-item ${view === "catalog" && activeFamily === "Todos" ? "nav-item--active" : ""}`}
+                onClick={() => { setView("catalog"); setActiveFamily("Todos"); setSelectedId(null); }}
               >
-                <span>{f.name}</span>
-                <span className="nav-count">{f.count}</span>
+                <span>Todos</span>
+                <span className="nav-count">{data.length}</span>
               </button>
-            ))}
-          </>
-        )}
+              {families.map((f) => (
+                <button
+                  key={f.name}
+                  className={`nav-item ${view === "catalog" && activeFamily === f.name ? "nav-item--active" : ""}`}
+                  onClick={() => { setView("catalog"); setActiveFamily(f.name); setSelectedId(null); }}
+                >
+                  <span>{f.name}</span>
+                  <span className="nav-count">{f.count}</span>
+                </button>
+              ))}
+            </>
+          )}
+        </div>
 
         <div className="sidebar-stats">
           <div className="stat">
@@ -2471,71 +2810,78 @@ function App() {
       </aside>
 
       <main className="main">
-        <div className="main-head">
-          <div>
-            <h1 className="main-title">
-              {view === "spools"
-                ? "Carretes"
-                : view === "calculator"
-                  ? "Calculadora de costo y precio"
-                  : (activeFamily === "Todos" ? "Catálogo completo" : activeFamily)}
-            </h1>
-            <div className="main-sub">
-              {view === "spools"
-                ? `${spools.length} carrete${spools.length === 1 ? "" : "s"} registrado${spools.length === 1 ? "" : "s"}`
-                : view === "calculator"
-                  ? "Estima el costo real de impresión y un precio sugerido de venta."
-                  : (<>{filtered.length} filamento{filtered.length === 1 ? "" : "s"}{ownedOnly ? " · solo los que tengo" : ""}{query ? ` · "${query}"` : ""}</>)}
-            </div>
+        <div className="app-topbar">
+          <div className="search topbar-search">
+            <span className="search-icon"><Icon.Search /></span>
+            <input
+              type="text"
+              placeholder="Buscar color, material o código…"
+              value={query}
+              onFocus={() => view !== "catalog" && setView("catalog")}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (view !== "catalog") setView("catalog");
+              }}
+            />
+            {query && (
+              <button className="search-clear" onClick={() => setQuery("")} aria-label="Limpiar">
+                <Icon.X />
+              </button>
+            )}
+          </div>
+          <div className="topbar-actions">
+            {view === "catalog" && (
+              <>
+                <button
+                  className={`chip ${ownedOnly ? "chip--active" : ""}`}
+                  onClick={() => setOwnedOnly((v) => !v)}
+                >
+                  <Icon.Check /> Lo tengo
+                </button>
+                <button className="chip" onClick={() => setShowAdd(true)} title="Agregar color personalizado">
+                  <Icon.Plus /> Color
+                </button>
+              </>
+            )}
+            <button className="chip chip--primary" onClick={() => { setNewSpoolFilamentId(""); setShowNewSpool(true); }}>
+              <Icon.Plus /> Nuevo carrete
+            </button>
+            <button
+              className={`chip ${tweaks.showTweaks ? "chip--active" : ""}`}
+              onClick={() => setTweaks((t) => ({ ...t, showTweaks: !t.showTweaks }))}
+              title="Alternar panel de ajustes visuales"
+            >
+              <Icon.Sliders />
+            </button>
           </div>
         </div>
 
-        {view !== "calculator" && (
-        <div className="toolbar">
-          {view === "catalog" ? (
-            <>
-              <div className="search">
-                <span className="search-icon"><Icon.Search /></span>
-                <input
-                  type="text"
-                  placeholder="Buscar por nombre, tipo o color…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                {query && (
-                  <button className="search-clear" onClick={() => setQuery("")} aria-label="Limpiar">
-                    <Icon.X />
-                  </button>
-                )}
-              </div>
-              <button
-                className={`chip ${ownedOnly ? "chip--active" : ""}`}
-                onClick={() => setOwnedOnly((v) => !v)}
-              >
-                <Icon.Check /> Solo los que tengo
-              </button>
-              <button className="chip" onClick={() => setShowAdd(true)} title="Agregar color personalizado">
-                <Icon.Plus /> Agregar color
-              </button>
-            </>
-          ) : (
-            <button className="chip chip--active" onClick={() => { setNewSpoolFilamentId(""); setShowNewSpool(true); }}>
-              <Icon.Plus /> Nuevo carrete
-            </button>
-          )}
-          <div className="toolbar-sep" />
-          <button
-            className={`chip ${tweaks.showTweaks ? "chip--active" : ""}`}
-            onClick={() => setTweaks((t) => ({ ...t, showTweaks: !t.showTweaks }))}
-            title="Alternar panel de ajustes visuales"
-          >
-            <Icon.Sliders /> Tweaks
-          </button>
+        <div className="main-head">
+          <div>
+            <div className="section-kicker">{view === "catalog" ? activeFamily : "Filamentos"}</div>
+            <h1 className="main-title">{viewTitle}</h1>
+            <div className="main-sub">{viewSub}</div>
+          </div>
+          <div className="main-head-stats" aria-label="Resumen rápido">
+            <span><strong>{stats.ownedTypes}</strong> tipos</span>
+            <span><strong>{activeSpoolCount}</strong> activos</span>
+            <span><strong>{formatCLP(stats.invested)}</strong></span>
+          </div>
         </div>
-        )}
 
-        {view === "calculator" ? (
-          <CalculatorView calc={calc} setCalc={setCalc} data={data} inventory={inventory} />
+        {view === "dashboard" ? (
+          <DashboardView
+            data={data}
+            stats={stats}
+            spools={spools}
+            spoolStatsByFilament={spoolStatsByFilament}
+            setView={setView}
+            setActiveFamily={setActiveFamily}
+            setSelectedId={setSelectedId}
+            onNewSpool={() => { setNewSpoolFilamentId(""); setShowNewSpool(true); }}
+          />
+        ) : view === "calculator" ? (
+          <CalculatorView calc={calc} setCalc={setCalc} data={data} inventory={inventory} ownedIds={ownedIds} />
         ) : view === "spools" ? (
           <SpoolsView
             spools={spools}
@@ -2551,53 +2897,66 @@ function App() {
         ) : filtered.length === 0 ? (
           <div className="empty">
             <div className="empty-title">Sin resultados</div>
-            <div>Probá con otro término o quita los filtros.</div>
+            <div>Prueba con otro término o quita los filtros.</div>
           </div>
         ) : (
-          Array.from(grouped.entries()).map(([familyName, lines]) => (
-            <section key={familyName} className="family-section">
-              <div className="family-head">
-                <div className="family-title">
-                  <h2>{familyName}</h2>
-                  <span className="family-title-count">
-                    {Array.from(lines.values()).reduce((s, a) => s + a.length, 0)}
-                  </span>
-                </div>
-              </div>
-
-              {Array.from(lines.entries()).map(([lineName, items]) => (
-                <div key={lineName} className="line-group">
-                  <div className="line-head">
-                    <span>{lineName}</span>
-                    <span className="line-head-count" title="Carretes registrados">
-                      <Icon.Spool /> {spoolCountByLine.get(`${familyName}|${lineName}`) || 0}
+          <div className="catalog-view">
+            <div className="catalog-filter-row">
+              {["Todos", "PLA", "PETG", "PETG-HF", "ABS", "TPU"].map((family) => (
+                <button
+                  key={family}
+                  type="button"
+                  className={`chip ${activeFamily === family ? "chip--active" : ""}`}
+                  onClick={() => { setActiveFamily(family); setSelectedId(null); }}
+                >
+                  {family}
+                </button>
+              ))}
+            </div>
+            {Array.from(grouped.entries()).map(([familyName, lines]) => (
+              <section key={familyName} className="family-section">
+                <div className="family-head">
+                  <div className="family-title">
+                    <h2>{familyName}</h2>
+                    <span className="family-title-count">
+                      {Array.from(lines.values()).reduce((s, a) => s + a.length, 0)}
                     </span>
                   </div>
-                  <div className="swatch-grid">
-                    {items.map((item) => {
-                      const inv = inventory[item.id];
-                      return (
-                        <Swatch
-                          key={item.id}
-                          item={item}
-                          size={tweaks.swatchSize || 64}
-                          shape={tweaks.swatchShape || "rounded"}
-                          owned={!!inv?.owned || (inv?.quantity || 0) > 0}
-                          selected={selectedId === item.id}
-                          onClick={() => setSelectedId(item.id)}
-                          spoolStats={spoolStatsByFilament.get(item.id) || null}
-                        />
-                      );
-                    })}
-                  </div>
                 </div>
-              ))}
-            </section>
-          ))
+
+                {Array.from(lines.entries()).map(([lineName, items]) => (
+                  <div key={lineName} className="line-group">
+                    <div className="line-head">
+                      <span>{lineName}</span>
+                      <span className="line-head-count" title="Carretes registrados">
+                        <Icon.Spool /> {spoolCountByLine.get(`${familyName}|${lineName}`) || 0}
+                      </span>
+                    </div>
+                    <div className="swatch-grid">
+                      {items.map((item) => {
+                        return (
+                          <Swatch
+                            key={item.id}
+                            item={item}
+                            size={tweaks.swatchSize || 64}
+                            shape={tweaks.swatchShape || "rounded"}
+                            owned={ownedIds.has(item.id)}
+                            selected={selectedId === item.id}
+                            onClick={() => setSelectedId(item.id)}
+                            spoolStats={spoolStatsByFilament.get(item.id) || null}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
         )}
       </main>
 
-      {selected && (
+      {selected && view === "catalog" && (
         <DetailPanel
           item={selected}
           inventory={inventory}
@@ -2606,7 +2965,7 @@ function App() {
           onClose={() => setSelectedId(null)}
           spools={spools}
           onCreateSpool={(fid) => { setNewSpoolFilamentId(fid); setShowNewSpool(true); }}
-          onOpenSpools={() => setView("spools")}
+          onOpenSpools={() => { setView("spools"); setSelectedId(null); }}
           onSetArchived={setSpoolArchived}
         />
       )}
