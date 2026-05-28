@@ -885,8 +885,12 @@ function parseGrams(str) {
   return isFinite(n) ? n : NaN;
 }
 
+function roundGrams(n) {
+  return Math.round(n * 100) / 100;
+}
+
 function formatG(n) {
-  const v = Math.round(n * 100) / 100;
+  const v = roundGrams(n);
   return `${v.toLocaleString("es-CL", { maximumFractionDigits: 2 })} g`;
 }
 
@@ -912,6 +916,22 @@ function spoolUsed(sp) {
 }
 function spoolRemaining(sp) {
   return Math.max(0, (sp.initialG || 0) - spoolUsed(sp));
+}
+
+function usageExceedsRemaining(grams, remaining) {
+  if (!isFinite(grams)) return false;
+  return roundGrams(grams) > roundGrams(remaining);
+}
+
+function canUseRemaining(grams, remaining) {
+  return isFinite(grams) && grams > 0 && !usageExceedsRemaining(grams, remaining);
+}
+
+function normalizeUsageForRemaining(grams, remaining) {
+  if (isFinite(grams) && isFinite(remaining) && grams > remaining && !usageExceedsRemaining(grams, remaining)) {
+    return remaining;
+  }
+  return grams;
 }
 
 const TWEAK_DEFAULTS = {
@@ -1433,6 +1453,149 @@ function NewSpoolModal({ data, initialFilamentId, onCreate, onClose }) {
   );
 }
 
+// ===== New print modal =====
+function NewPrintModal({ spools, data, initialSpoolId, onAddEntry, onClose }) {
+  const [spoolId, setSpoolId] = useState(initialSpoolId || "");
+  const [grams, setGrams] = useState("");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(todayISO());
+  const [query, setQuery] = useState("");
+
+  const activeSpools = useMemo(() => spools.filter((s) => !s.archived && !s.sealed), [spools]);
+  const filamentById = useMemo(() => new Map(data.map((f) => [f.id, f])), [data]);
+
+  const filteredSpools = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return activeSpools.slice(0, 30);
+    return activeSpools.filter((s) => {
+      const fil = filamentById.get(s.filamentId);
+      if (!fil) return false;
+      const hay = `${fil.family} ${fil.line} ${fil.name} ${fil.code || ""} ${s.label || ""}`.toLowerCase();
+      return hay.includes(q);
+    }).slice(0, 50);
+  }, [activeSpools, filamentById, query]);
+
+  const selectedSpool = spoolId ? activeSpools.find((s) => s.id === spoolId) : null;
+  const selectedFilament = selectedSpool ? filamentById.get(selectedSpool.filamentId) : null;
+
+  const gramsValue = parseGrams(grams);
+  const remaining = selectedSpool ? spoolRemaining(selectedSpool) : 0;
+  const usageTooHigh = usageExceedsRemaining(gramsValue, remaining);
+  const canSubmit = selectedSpool && canUseRemaining(gramsValue, remaining);
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    onAddEntry(selectedSpool.id, {
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: date || todayISO(),
+      grams: normalizeUsageForRemaining(gramsValue, remaining),
+      note: note.trim(),
+    });
+    onClose();
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <div className="modal-head">
+          <div className="modal-title">Registrar impresión</div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Icon.X /></button>
+        </div>
+        <div className="modal-body">
+          {activeSpools.length === 0 ? (
+            <div className="empty" style={{ padding: "20px 0" }}>
+              <div className="empty-title">No tienes carretes activos o abiertos</div>
+              <div>Primero debes registrar y abrir (desellar) un carrete en la pestaña de Carretes.</div>
+            </div>
+          ) : (
+            <>
+              <div className="form-row">
+                <label className="form-label">Carrete de filamento</label>
+                {selectedSpool && selectedFilament ? (
+                  <div className="preview-row">
+                    <div className="preview-swatch" style={{ background: selectedFilament.color2 ? `linear-gradient(135deg, ${selectedFilament.color} 0%, ${selectedFilament.color} 48%, ${selectedFilament.color2} 52%, ${selectedFilament.color2} 100%)` : selectedFilament.color }} />
+                    <div className="preview-info" style={{ flex: 1, minWidth: 0 }}>
+                      <div className="preview-name" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        {selectedFilament.name}
+                        {selectedSpool.label && <span className="spool-card-label" style={{ opacity: 0.7 }}>({selectedSpool.label})</span>}
+                      </div>
+                      <div className="preview-meta">
+                        {selectedFilament.family} · {selectedFilament.line}{selectedFilament.code ? ` · #${selectedFilament.code}` : ""} · {selectedSpool.amsSlot ? `Slot ${selectedSpool.amsSlot}` : "Manual"}
+                      </div>
+                      <div className="preview-meta" style={{ fontWeight: 600, color: "var(--accent)", marginTop: "4px" }}>
+                        Disponible: {formatG(remaining)}
+                      </div>
+                    </div>
+                    <button type="button" className="link-btn" onClick={() => setSpoolId("")} style={{ marginLeft: "auto" }}>Cambiar</button>
+                  </div>
+                ) : (
+                  <>
+                    <input className="form-input" type="text" autoFocus placeholder="Buscar carrete por nombre, tipo, etiqueta o slot AMS…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                    <div className="spool-picker">
+                      {filteredSpools.map((s) => {
+                        const fil = filamentById.get(s.filamentId);
+                        if (!fil) return null;
+                        const rem = spoolRemaining(s);
+                        return (
+                          <button type="button" key={s.id} className="spool-picker-item" onClick={() => setSpoolId(s.id)}>
+                            <span className="spool-picker-swatch" style={{ background: fil.color2 ? `linear-gradient(135deg, ${fil.color} 0%, ${fil.color} 48%, ${fil.color2} 52%, ${fil.color2} 100%)` : fil.color }} />
+                            <span className="spool-picker-text" style={{ flex: 1, minWidth: 0 }}>
+                              <span className="spool-picker-name" style={{ display: "flex", gap: "6px", alignItems: "center", justifyContent: "space-between" }}>
+                                <span style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                                  {fil.name}
+                                  {s.label && <span className="spool-card-label" style={{ fontWeight: 400, opacity: 0.7 }}>({s.label})</span>}
+                                </span>
+                                {s.amsSlot && <span className="chip" style={{ fontSize: "9px", padding: "1px 4px", margin: 0, height: "auto", background: "var(--accent-soft)", color: "var(--accent-fg)" }}>{s.amsSlot}</span>}
+                              </span>
+                              <span className="spool-picker-meta">{fil.family} · {fil.line} · <strong>{formatG(rem)} restantes</strong></span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {filteredSpools.length === 0 && <div className="form-help" style={{ padding: "10px", textAlign: "center" }}>Sin resultados</div>}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {selectedSpool && (
+                <>
+                  <div className="form-row form-row--split">
+                    <div className="form-row">
+                      <label className="form-label">Gramos usados</label>
+                      <input className="form-input" type="text" inputMode="decimal" placeholder="Ej: 45" value={grams} onChange={(e) => setGrams(e.target.value)} title={`Máximo disponible: ${formatG(remaining)}`} required />
+                    </div>
+                    <div className="form-row">
+                      <label className="form-label">Fecha de impresión</label>
+                      <input className="form-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+                    </div>
+                  </div>
+
+                  <div className="form-row">
+                    <label className="form-label">Proyecto / Nota (opcional)</label>
+                    <input className="form-input" type="text" placeholder="Ej: Flexi Rex, Soporte de pared..." value={note} onChange={(e) => setNote(e.target.value)} />
+                  </div>
+
+                  {usageTooHigh && (
+                    <div className="form-help form-help--warn" style={{ marginTop: "4px" }}>
+                      No puedes registrar más de {formatG(remaining)} restantes.
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="btn btn-primary" disabled={!canSubmit}>Registrar impresión</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 // ===== Spool card =====
 const AMS_SLOTS = ["A1", "A2", "A3", "A4"];
 
@@ -1463,8 +1626,8 @@ function SpoolCard({ spool, filament, onAddEntry, onRemoveEntry, onDelete, onSet
   const pctUsed = spool.initialG > 0 ? Math.min(100, (used / spool.initialG) * 100) : 0;
   const pctRem = 100 - pctUsed;
   const gramsValue = parseGrams(grams);
-  const usageTooHigh = isFinite(gramsValue) && gramsValue > remaining;
-  const canAddUsage = isFinite(gramsValue) && gramsValue > 0 && gramsValue <= remaining;
+  const usageTooHigh = usageExceedsRemaining(gramsValue, remaining);
+  const canAddUsage = canUseRemaining(gramsValue, remaining);
 
   const add = (e) => {
     e.preventDefault();
@@ -1472,7 +1635,7 @@ function SpoolCard({ spool, filament, onAddEntry, onRemoveEntry, onDelete, onSet
     onAddEntry(spool.id, {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       date: date || todayISO(),
-      grams: gramsValue,
+      grams: normalizeUsageForRemaining(gramsValue, remaining),
       note: note.trim(),
     });
     setGrams("");
@@ -2244,7 +2407,7 @@ function CalculatorView({ calc, setCalc, data, inventory, ownedIds }) {
 }
 
 // ===== Dashboard view =====
-function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, setActiveFamily, setSelectedId, onNewSpool }) {
+function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, setActiveFamily, setSelectedId, onNewSpool, onNewPrint }) {
   const filamentById = useMemo(() => {
     const m = new Map();
     for (const f of data) m.set(f.id, f);
@@ -2313,7 +2476,8 @@ function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, set
         </div>
         <div className="dashboard-hero-actions">
           <button className="btn btn-secondary" onClick={() => goCatalog("Todos")}><Icon.Grid /> Ver catálogo</button>
-          <button className="btn btn-primary" onClick={onNewSpool}><Icon.Plus /> Nuevo carrete</button>
+          <button className="btn btn-secondary" onClick={onNewSpool}><Icon.Plus /> Nuevo carrete</button>
+          <button className="btn btn-primary" onClick={() => onNewPrint()}><Icon.Minus /> Registrar impresión</button>
         </div>
       </section>
 
@@ -2359,8 +2523,8 @@ function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, set
                 <button
                   key={slot}
                   className={`ams-slot ${sp ? "ams-slot--loaded" : ""}`}
-                  onClick={() => setView("spools")}
-                  title={filament ? `${slot}: ${filament.name}` : `${slot}: vacío`}
+                  onClick={() => sp ? onNewPrint(sp.id) : setView("spools")}
+                  title={filament ? `${slot}: ${filament.name} · Haz clic para registrar impresión` : `${slot}: vacío`}
                 >
                   <span className="ams-slot-name">{slot}</span>
                   <span className="ams-slot-swatch" style={{ background: filament ? (filament.color2 ? `linear-gradient(135deg, ${filament.color} 0%, ${filament.color} 48%, ${filament.color2} 52%, ${filament.color2} 100%)` : filament.color) : "transparent" }} />
@@ -2465,6 +2629,8 @@ function App() {
   const [view, setView] = useState("dashboard"); // "dashboard" | "catalog" | "spools" | "calculator"
   const [showNewSpool, setShowNewSpool] = useState(false);
   const [newSpoolFilamentId, setNewSpoolFilamentId] = useState("");
+  const [showNewPrint, setShowNewPrint] = useState(false);
+  const [newPrintSpoolId, setNewPrintSpoolId] = useState("");
 
   const spools = spoolsState.items || [];
 
@@ -2879,6 +3045,7 @@ function App() {
             setActiveFamily={setActiveFamily}
             setSelectedId={setSelectedId}
             onNewSpool={() => { setNewSpoolFilamentId(""); setShowNewSpool(true); }}
+            onNewPrint={(sid) => { setNewPrintSpoolId(sid || ""); setShowNewPrint(true); }}
           />
         ) : view === "calculator" ? (
           <CalculatorView calc={calc} setCalc={setCalc} data={data} inventory={inventory} ownedIds={ownedIds} />
@@ -2989,6 +3156,16 @@ function App() {
           initialFilamentId={newSpoolFilamentId}
           onCreate={addSpool}
           onClose={() => setShowNewSpool(false)}
+        />
+      )}
+
+      {showNewPrint && (
+        <NewPrintModal
+          spools={spools}
+          data={data}
+          initialSpoolId={newPrintSpoolId}
+          onAddEntry={addSpoolEntry}
+          onClose={() => setShowNewPrint(false)}
         />
       )}
     </div>
