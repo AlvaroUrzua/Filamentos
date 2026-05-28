@@ -1795,6 +1795,7 @@ body {
   border-radius: 8px;
   box-shadow: var(--shadow-sm);
 }
+.dashboard-panel--full { grid-column: 1 / -1; }
 .dashboard-panel--wide { min-height: 214px; }
 .panel-head {
   display: flex;
@@ -1808,6 +1809,58 @@ body {
   font-size: 15px;
   letter-spacing: 0;
 }
+.panel-summary {
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.color-summary-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.color-summary-item {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+  gap: 6px;
+  width: 74px;
+  min-height: 78px;
+  padding: 8px 6px;
+  text-align: center;
+  background: var(--bg-sunken);
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.color-summary-item:hover { border-color: var(--border-strong); background: var(--bg-elev); }
+.color-summary-swatch {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--border), 0 1px 2px rgba(0,0,0,0.08);
+}
+.color-summary-percent {
+  line-height: 1;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.color-summary-more {
+  width: 74px;
+  min-height: 78px;
+  padding: 8px 6px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  background: var(--bg-sunken);
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+}
+.color-summary-more:hover { color: var(--fg); background: var(--bg-elev); }
 
 .ams-board {
   display: grid;
@@ -2101,6 +2154,8 @@ body {
   .dashboard-hero-actions .btn { flex: 1; justify-content: center; display: inline-flex; }
   .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-grid { grid-template-columns: 1fr; }
+  .panel-head { flex-wrap: wrap; }
+  .panel-summary { width: 100%; white-space: normal; }
   .ams-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .material-row { grid-template-columns: 1fr auto; }
   .material-row span:nth-child(2), .material-row span:nth-child(3) { display: none; }

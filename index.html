@@ -2460,9 +2460,50 @@ function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, set
     .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
     .slice(0, 4), [activeSpools]);
 
+  const colorSummary = useMemo(() => {
+    const rows = new Map();
+    for (const sp of activeSpools) {
+      const filament = filamentById.get(sp.filamentId);
+      const remaining = spoolRemaining(sp);
+      if (!filament || remaining <= 0) continue;
+      const row = rows.get(filament.id) || { filament, spools: 0, initial: 0, remaining: 0 };
+      row.spools += 1;
+      row.initial += sp.initialG || 0;
+      row.remaining += remaining;
+      rows.set(filament.id, row);
+    }
+
+    const colors = Array.from(rows.values()).map((row) => ({
+      ...row,
+      percent: row.initial > 0 ? Math.max(0, Math.min(100, Math.round((row.remaining / row.initial) * 100))) : 0,
+    })).sort((a, b) => a.percent - b.percent || a.filament.name.localeCompare(b.filament.name));
+    const visible = colors.slice(0, 12);
+    return {
+      colors,
+      visible,
+      hidden: Math.max(0, colors.length - visible.length),
+      spools: colors.reduce((sum, row) => sum + row.spools, 0),
+      remaining: colors.reduce((sum, row) => sum + row.remaining, 0),
+    };
+  }, [activeSpools, filamentById]);
+
+  const filamentBackground = (filament) => {
+    if (!filament) return "var(--muted)";
+    return filament.color2
+      ? `linear-gradient(135deg, ${filament.color} 0%, ${filament.color} 48%, ${filament.color2} 52%, ${filament.color2} 100%)`
+      : filament.color;
+  };
+
   const goCatalog = (family) => {
     setActiveFamily(family || "Todos");
     setSelectedId(null);
+    setView("catalog");
+  };
+
+  const goFilament = (filament) => {
+    if (!filament) return;
+    setActiveFamily(filament.family);
+    setSelectedId(filament.id);
     setView("catalog");
   };
 
@@ -2505,6 +2546,40 @@ function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, set
       </section>
 
       <section className="dashboard-grid">
+        <div className="dashboard-panel dashboard-panel--full">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Inventario actual</div>
+              <h3>Colores restantes</h3>
+            </div>
+            <div className="panel-summary">
+              {colorSummary.colors.length} color{colorSummary.colors.length === 1 ? "" : "es"}
+            </div>
+          </div>
+          {colorSummary.colors.length === 0 ? (
+            <div className="compact-empty">No hay colores con filamento disponible.</div>
+          ) : (
+            <div className="color-summary-grid">
+              {colorSummary.visible.map((row) => (
+                <button
+                  key={row.filament.id}
+                  className="color-summary-item"
+                  onClick={() => goFilament(row.filament)}
+                  title={`${row.filament.name}: ${row.percent}% restante (${formatG(row.remaining)})`}
+                >
+                  <span className="color-summary-swatch" style={{ background: filamentBackground(row.filament) }} />
+                  <span className="color-summary-percent">{row.percent}%</span>
+                </button>
+              ))}
+              {colorSummary.hidden > 0 && (
+                <button className="color-summary-more" onClick={() => goCatalog("Todos")}>
+                  +{colorSummary.hidden} más
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="dashboard-panel dashboard-panel--wide">
           <div className="panel-head">
             <div>
@@ -2527,7 +2602,7 @@ function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, set
                   title={filament ? `${slot}: ${filament.name} · Haz clic para registrar impresión` : `${slot}: vacío`}
                 >
                   <span className="ams-slot-name">{slot}</span>
-                  <span className="ams-slot-swatch" style={{ background: filament ? (filament.color2 ? `linear-gradient(135deg, ${filament.color} 0%, ${filament.color} 48%, ${filament.color2} 52%, ${filament.color2} 100%)` : filament.color) : "transparent" }} />
+                  <span className="ams-slot-swatch" style={{ background: filament ? filamentBackground(filament) : "transparent" }} />
                   <span className="ams-slot-title">{filament ? filament.name : "Vacío"}</span>
                   <span className="ams-slot-meta">{sp ? `${formatG(remaining)} · ${pct}%` : "Sin carrete"}</span>
                 </button>
@@ -2550,7 +2625,7 @@ function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, set
               const filament = filamentById.get(sp.filamentId);
               return (
                 <button key={sp.id} className="compact-row" onClick={() => setView("spools")}>
-                  <span className="compact-swatch" style={{ background: filament ? filament.color : "var(--muted)" }} />
+                  <span className="compact-swatch" style={{ background: filamentBackground(filament) }} />
                   <span>
                     <strong>{filament ? filament.name : "Filamento eliminado"}</strong>
                     <small>{formatG(spoolRemaining(sp))} restantes</small>
@@ -2593,13 +2668,8 @@ function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, set
             ) : recentSpools.map((sp) => {
               const filament = filamentById.get(sp.filamentId);
               return (
-                <button key={sp.id} className="compact-row" onClick={() => {
-                  if (!filament) return;
-                  setActiveFamily(filament.family);
-                  setSelectedId(filament.id);
-                  setView("catalog");
-                }}>
-                  <span className="compact-swatch" style={{ background: filament ? filament.color : "var(--muted)" }} />
+                <button key={sp.id} className="compact-row" onClick={() => goFilament(filament)}>
+                  <span className="compact-swatch" style={{ background: filamentBackground(filament) }} />
                   <span>
                     <strong>{filament ? filament.name : "Filamento eliminado"}</strong>
                     <small>{sp.label || `${formatG(sp.initialG)} iniciales`}</small>
