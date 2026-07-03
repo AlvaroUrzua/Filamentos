@@ -1,0 +1,3248 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Filamentos · Inventario de filamento 3D</title>
+<link rel="icon" type="image/png" href="logo.png" />
+<link rel="apple-touch-icon" href="logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+
+<!-- Data: loaded as a plain inline script so window.FILAMENT_DATA is available before JSX runs -->
+<script>
+// ===== Bambu Lab catalog — lookup by 5-digit code =====
+// Fuente: tiendas Bambu Lab US/EU + forum. Hex aproximados donde no hay valor oficial.
+window.BAMBU_CATALOG = {
+  // PLA Basic (10xxx)
+  "10100": { family:"PLA", line:"Basic", name:"Jade White",        color:"#FFFFFF", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10101": { family:"PLA", line:"Basic", name:"Black",             color:"#000000", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10102": { family:"PLA", line:"Basic", name:"Silver",            color:"#A6A9AA", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10103": { family:"PLA", line:"Basic", name:"Gray",              color:"#8E9089", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10104": { family:"PLA", line:"Basic", name:"Light Gray",        color:"#D1D3D5", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10200": { family:"PLA", line:"Basic", name:"Red",               color:"#C12E1F", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10201": { family:"PLA", line:"Basic", name:"Beige",             color:"#F7E6DE", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10202": { family:"PLA", line:"Basic", name:"Magenta",           color:"#EC008C", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10203": { family:"PLA", line:"Basic", name:"Pink",              color:"#F55A74", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10204": { family:"PLA", line:"Basic", name:"Hot Pink",          color:"#F55A9D", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10205": { family:"PLA", line:"Basic", name:"Maroon Red",        color:"#8B2A2A", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10300": { family:"PLA", line:"Basic", name:"Orange",            color:"#FF6A13", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10301": { family:"PLA", line:"Basic", name:"Pumpkin Orange",    color:"#FF9016", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10400": { family:"PLA", line:"Basic", name:"Yellow",            color:"#F4EE2A", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10401": { family:"PLA", line:"Basic", name:"Gold",              color:"#E4BD68", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10402": { family:"PLA", line:"Basic", name:"Sunflower Yellow",  color:"#FEC600", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10501": { family:"PLA", line:"Basic", name:"Bambu Green",       color:"#00AE42", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10502": { family:"PLA", line:"Basic", name:"Mistletoe Green",   color:"#3F8E43", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10503": { family:"PLA", line:"Basic", name:"Bright Green",      color:"#BECF00", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10601": { family:"PLA", line:"Basic", name:"Blue",              color:"#0A2989", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10602": { family:"PLA", line:"Basic", name:"Blue Grey",          color:"#5B6579", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10603": { family:"PLA", line:"Basic", name:"Cyan",              color:"#0086D6", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10604": { family:"PLA", line:"Basic", name:"Cobalt Blue",       color:"#0056B8", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10605": { family:"PLA", line:"Basic", name:"Turquoise",         color:"#00B1B7", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10700": { family:"PLA", line:"Basic", name:"Purple",            color:"#5E43B7", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10701": { family:"PLA", line:"Basic", name:"Indigo Purple",     color:"#482960", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10800": { family:"PLA", line:"Basic", name:"Brown",             color:"#9D432C", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10801": { family:"PLA", line:"Basic", name:"Bronze",            color:"#847D48", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "10802": { family:"PLA", line:"Basic", name:"Cocoa Brown",       color:"#6B490F", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+
+  // PLA Matte (11xxx)
+  "11100": { family:"PLA", line:"Matte", name:"Ivory White",       color:"#FFFFFF", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11101": { family:"PLA", line:"Matte", name:"Charcoal",          color:"#000000", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11102": { family:"PLA", line:"Matte", name:"Ash Gray",          color:"#9B9EA0", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11103": { family:"PLA", line:"Matte", name:"Bone White",        color:"#CBC6B8", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11104": { family:"PLA", line:"Matte", name:"Nardo Gray",        color:"#757575", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11200": { family:"PLA", line:"Matte", name:"Scarlet Red",       color:"#DE4343", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11201": { family:"PLA", line:"Matte", name:"Sakura Pink",       color:"#E8AFCF", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11202": { family:"PLA", line:"Matte", name:"Dark Red",          color:"#BB3D43", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11203": { family:"PLA", line:"Matte", name:"Plum",              color:"#950051", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11300": { family:"PLA", line:"Matte", name:"Mandarin Orange",   color:"#F99963", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11301": { family:"PLA", line:"Matte", name:"Caramel",           color:"#CE7E4D", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11400": { family:"PLA", line:"Matte", name:"Lemon Yellow",      color:"#F7D959", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11401": { family:"PLA", line:"Matte", name:"Desert Tan",        color:"#E8DBB7", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11500": { family:"PLA", line:"Matte", name:"Grass Green",       color:"#61C680", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11501": { family:"PLA", line:"Matte", name:"Dark Green",        color:"#68724D", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11600": { family:"PLA", line:"Matte", name:"Marine Blue",       color:"#0078BF", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11601": { family:"PLA", line:"Matte", name:"Ice Blue",          color:"#A3D8E1", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11602": { family:"PLA", line:"Matte", name:"Sky Blue",          color:"#56B7E6", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11603": { family:"PLA", line:"Matte", name:"Dark Blue",         color:"#042F5F", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11700": { family:"PLA", line:"Matte", name:"Lilac Purple",      color:"#AE96D4", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11800": { family:"PLA", line:"Matte", name:"Latte Brown",       color:"#D3B7A7", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11801": { family:"PLA", line:"Matte", name:"Dark Brown",        color:"#7D6556", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11802": { family:"PLA", line:"Matte", name:"Dark Chocolate",    color:"#4D3324", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  "11803": { family:"PLA", line:"Matte", name:"Terracotta",        color:"#B15533", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+
+  // PLA Silk+ (13xxx)
+  "13000": { family:"PLA", line:"Silk+", name:"White",             color:"#F7F3F0", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13102": { family:"PLA", line:"Silk+", name:"Titan Gray",        color:"#5B5B5B", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13200": { family:"PLA", line:"Silk+", name:"Candy Red",         color:"#D02727", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13201": { family:"PLA", line:"Silk+", name:"Pink",              color:"#F08BB4", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13202": { family:"PLA", line:"Silk+", name:"Rose Gold",         color:"#D99B88", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13401": { family:"PLA", line:"Silk+", name:"Gold",              color:"#D4A94B", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13402": { family:"PLA", line:"Silk+", name:"Champagne",         color:"#EFD8A7", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13500": { family:"PLA", line:"Silk+", name:"Candy Green",       color:"#1B9A5A", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13501": { family:"PLA", line:"Silk+", name:"Mint",              color:"#9ED1B7", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13600": { family:"PLA", line:"Silk+", name:"Blue",              color:"#2F5FA8", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13601": { family:"PLA", line:"Silk+", name:"Baby Blue",         color:"#A4C9E4", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13700": { family:"PLA", line:"Silk+", name:"Purple",            color:"#7B4BA0", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  "13102_s": { family:"PLA", line:"Silk+", name:"Silver",          color:"#C4C6CC", tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+
+  // PLA Lite (16xxx) — línea económica / A1 entry
+  "16100": { family:"PLA", line:"Lite", name:"Black",              color:"#000000", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "16200": { family:"PLA", line:"Lite", name:"Red",                color:"#C12E1F", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  "16601": { family:"PLA", line:"Lite", name:"Blue",               color:"#1E4FC0", tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+
+  // PLA Glow (15xxx)
+  "15500": { family:"PLA", line:"Glow",  name:"Glow Green",        color:"#B8D98A", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"glow" },
+  "15600": { family:"PLA", line:"Glow",  name:"Glow Blue",         color:"#A8C4D8", tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"glow" },
+
+  // PETG HF (33xxx)
+  "33100": { family:"PETG-HF", line:"High Flow", name:"White",     color:"#F3F3EE", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33101": { family:"PETG-HF", line:"High Flow", name:"Gray",      color:"#8E8E93", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33102": { family:"PETG-HF", line:"High Flow", name:"Black",     color:"#1A1A1C", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33103": { family:"PETG-HF", line:"High Flow", name:"Dark Gray", color:"#4A4A4E", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33200": { family:"PETG-HF", line:"High Flow", name:"Red",       color:"#C8353A", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33300": { family:"PETG-HF", line:"High Flow", name:"Orange",    color:"#E9632B", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33400": { family:"PETG-HF", line:"High Flow", name:"Yellow",    color:"#F1B824", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33401": { family:"PETG-HF", line:"High Flow", name:"Cream",     color:"#F5E6C8", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33500": { family:"PETG-HF", line:"High Flow", name:"Green",     color:"#2E9C54", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33501": { family:"PETG-HF", line:"High Flow", name:"Lime Green",color:"#A2C814", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33502": { family:"PETG-HF", line:"High Flow", name:"Forest Green",color:"#1F5C3D", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33600": { family:"PETG-HF", line:"High Flow", name:"Blue",      color:"#1E4FC0", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33601": { family:"PETG-HF", line:"High Flow", name:"Lake Blue", color:"#2487A8", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  "33801": { family:"PETG-HF", line:"High Flow", name:"Peanut Brown",color:"#8A6338", tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+
+  // PETG Translucent (31xxx)
+  "31000": { family:"PETG", line:"Translúcido", name:"Clear",      color:"#E8F0F0", tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  "31200": { family:"PETG", line:"Translúcido", name:"Translucent Red",   color:"#D43848", tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  "31300": { family:"PETG", line:"Translúcido", name:"Translucent Orange",color:"#E8823A", tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  "31500": { family:"PETG", line:"Translúcido", name:"Translucent Green", color:"#3AB870", tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  "31600": { family:"PETG", line:"Translúcido", name:"Translucent Blue",  color:"#3A8CD4", tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  "31700": { family:"PETG", line:"Translúcido", name:"Translucent Purple",color:"#8A5FC4", tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+
+  // ABS (40xxx)
+  "40100": { family:"ABS", line:"Standard", name:"White",          color:"#F3F3EE", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  "40101": { family:"ABS", line:"Standard", name:"Black",          color:"#1A1A1C", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  "40103": { family:"ABS", line:"Standard", name:"Gray",           color:"#8E8E93", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  "40200": { family:"ABS", line:"Standard", name:"Red",            color:"#C8353A", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  "40600": { family:"ABS", line:"Standard", name:"Blue",           color:"#1E4FC0", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+
+  // ASA (45xxx)
+  "45100": { family:"ASA", line:"Standard", name:"White",          color:"#F3F3EE", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  "45101": { family:"ASA", line:"Standard", name:"Black",          color:"#1A1A1C", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  "45103": { family:"ASA", line:"Standard", name:"Gray",           color:"#A0A0A3", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  "45200": { family:"ASA", line:"Standard", name:"Brick Red",      color:"#A83F3A", tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+};
+
+window.FILAMENT_DATA = [
+  // PLA BASIC
+  { id:"pla-basic-white",        code:"10100", family:"PLA",        line:"Basic",       name:"Jade White",            color:"#FFFFFF", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-black",        code:"10101", family:"PLA",        line:"Basic",       name:"Black",                 color:"#000000", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-silver",       code:"10102", family:"PLA",        line:"Basic",       name:"Silver",                color:"#A6A9AA", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-gray",         code:"10103", family:"PLA",        line:"Basic",       name:"Gray",                  color:"#8E9089", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-light-gray",   code:"10104", family:"PLA",        line:"Basic",       name:"Light Gray",            color:"#D1D3D5", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-red",          code:"10200", family:"PLA",        line:"Basic",       name:"Red",                   color:"#C12E1F", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-beige",        code:"10201", family:"PLA",        line:"Basic",       name:"Beige",                 color:"#F7E6DE", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-magenta",      code:"10202", family:"PLA",        line:"Basic",       name:"Magenta",               color:"#EC008C", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-pink",         code:"10203", family:"PLA",        line:"Basic",       name:"Pink",                  color:"#F55A74", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-hot-pink",     code:"10204", family:"PLA",        line:"Basic",       name:"Hot Pink",              color:"#F55A9D", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-maroon",       code:"10205", family:"PLA",        line:"Basic",       name:"Maroon Red",            color:"#8B2A2A", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-orange",       code:"10300", family:"PLA",        line:"Basic",       name:"Orange",                color:"#FF6A13", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-pumpkin",      code:"10301", family:"PLA",        line:"Basic",       name:"Pumpkin Orange",        color:"#FF9016", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-yellow",       code:"10400", family:"PLA",        line:"Basic",       name:"Yellow",                color:"#F4EE2A", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-gold",         code:"10401", family:"PLA",        line:"Basic",       name:"Gold",                  color:"#E4BD68", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-sunflower",    code:"10402", family:"PLA",        line:"Basic",       name:"Sunflower Yellow",      color:"#FEC600", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-bambu-green",  code:"10501", family:"PLA",        line:"Basic",       name:"Bambu Green",           color:"#00AE42", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-mistletoe",    code:"10502", family:"PLA",        line:"Basic",       name:"Mistletoe Green",       color:"#3F8E43", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-bright-green", code:"10503", family:"PLA",        line:"Basic",       name:"Bright Green",          color:"#BECF00", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-blue",         code:"10601", family:"PLA",        line:"Basic",       name:"Blue",                  color:"#0A2989", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-blue-grey",    code:"10602", family:"PLA",        line:"Basic",       name:"Blue Grey",             color:"#5B6579", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-cyan",         code:"10603", family:"PLA",        line:"Basic",       name:"Cyan",                  color:"#0086D6", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-cobalt",       code:"10604", family:"PLA",        line:"Basic",       name:"Cobalt Blue",           color:"#0056B8", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-turquoise",    code:"10605", family:"PLA",        line:"Basic",       name:"Turquoise",             color:"#00B1B7", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-purple",       code:"10700", family:"PLA",        line:"Basic",       name:"Purple",                color:"#5E43B7", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-indigo",       code:"10701", family:"PLA",        line:"Basic",       name:"Indigo Purple",         color:"#482960", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-brown",        code:"10800", family:"PLA",        line:"Basic",       name:"Brown",                 color:"#9D432C", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-bronze",       code:"10801", family:"PLA",        line:"Basic",       name:"Bronze",                color:"#847D48", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-basic-cocoa",        code:"10802", family:"PLA",        line:"Basic",       name:"Cocoa Brown",           color:"#6B490F", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  // PLA MATTE
+  { id:"pla-matte-ivory",        code:"11100", family:"PLA",        line:"Matte",       name:"Ivory White",           color:"#FFFFFF", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-charcoal",     code:"11101", family:"PLA",        line:"Matte",       name:"Charcoal",              color:"#000000", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-ash-gray",     code:"11102", family:"PLA",        line:"Matte",       name:"Ash Gray",              color:"#9B9EA0", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-bone",         code:"11103", family:"PLA",        line:"Matte",       name:"Bone White",            color:"#CBC6B8", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-nardo",        code:"11104", family:"PLA",        line:"Matte",       name:"Nardo Gray",            color:"#757575", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-scarlet",      code:"11200", family:"PLA",        line:"Matte",       name:"Scarlet Red",           color:"#DE4343", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-sakura",       code:"11201", family:"PLA",        line:"Matte",       name:"Sakura Pink",           color:"#E8AFCF", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-dark-red",     code:"11202", family:"PLA",        line:"Matte",       name:"Dark Red",              color:"#BB3D43", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-plum",         code:"11203", family:"PLA",        line:"Matte",       name:"Plum",                  color:"#950051", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-mandarin",     code:"11300", family:"PLA",        line:"Matte",       name:"Mandarin Orange",       color:"#F99963", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-caramel",      code:"11301", family:"PLA",        line:"Matte",       name:"Caramel",               color:"#CE7E4D", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-lemon",        code:"11400", family:"PLA",        line:"Matte",       name:"Lemon Yellow",          color:"#F7D959", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-desert-tan",   code:"11401", family:"PLA",        line:"Matte",       name:"Desert Tan",            color:"#E8DBB7", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-grass",        code:"11500", family:"PLA",        line:"Matte",       name:"Grass Green",           color:"#61C680", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-dark-green",   code:"11501", family:"PLA",        line:"Matte",       name:"Dark Green",            color:"#68724D", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-marine",       code:"11600", family:"PLA",        line:"Matte",       name:"Marine Blue",           color:"#0078BF", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-ice-blue",     code:"11601", family:"PLA",        line:"Matte",       name:"Ice Blue",              color:"#A3D8E1", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-sky",          code:"11602", family:"PLA",        line:"Matte",       name:"Sky Blue",              color:"#56B7E6", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-dark-blue",    code:"11603", family:"PLA",        line:"Matte",       name:"Dark Blue",             color:"#042F5F", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-lilac",        code:"11700", family:"PLA",        line:"Matte",       name:"Lilac Purple",          color:"#AE96D4", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-latte",        code:"11800", family:"PLA",        line:"Matte",       name:"Latte Brown",           color:"#D3B7A7", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-dark-brown",   code:"11801", family:"PLA",        line:"Matte",       name:"Dark Brown",            color:"#7D6556", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-chocolate",    code:"11802", family:"PLA",        line:"Matte",       name:"Dark Chocolate",        color:"#4D3324", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  { id:"pla-matte-terracotta",   code:"11803", family:"PLA",        line:"Matte",       name:"Terracotta",            color:"#B15533", priceCLP:16990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"matte" },
+  // PLA SILK+
+  { id:"pla-silk-white",         code:"13000", family:"PLA",        line:"Silk+",       name:"White",                 color:"#F7F3F0", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-titan-gray",    code:"13102", family:"PLA",        line:"Silk+",       name:"Titan Gray",            color:"#5B5B5B", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-candy-red",     code:"13200", family:"PLA",        line:"Silk+",       name:"Candy Red",             color:"#D02727", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-pink",          code:"13201", family:"PLA",        line:"Silk+",       name:"Pink",                  color:"#F08BB4", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-rose-gold",     code:"13202", family:"PLA",        line:"Silk+",       name:"Rose Gold",             color:"#D99B88", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-gold",          code:"13401", family:"PLA",        line:"Silk+",       name:"Gold",                  color:"#D4A94B", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-champagne",     code:"13402", family:"PLA",        line:"Silk+",       name:"Champagne",             color:"#EFD8A7", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-candy-green",   code:"13500", family:"PLA",        line:"Silk+",       name:"Candy Green",           color:"#1B9A5A", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-mint",          code:"13501", family:"PLA",        line:"Silk+",       name:"Mint",                  color:"#9ED1B7", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-blue",          code:"13600", family:"PLA",        line:"Silk+",       name:"Blue",                  color:"#2F5FA8", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-baby-blue",     code:"13601", family:"PLA",        line:"Silk+",       name:"Baby Blue",             color:"#A4C9E4", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-silk-purple",        code:"13700", family:"PLA",        line:"Silk+",       name:"Purple",                color:"#7B4BA0", priceCLP:24990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  // PLA SILK DUAL
+  { id:"pla-silk-dual-sunset",   family:"PLA",        line:"Silk Dual",   name:"Atardecer (Rojo/Oro)",  color:"#C8353A", color2:"#D4A94B", priceCLP:27990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"dual" },
+  { id:"pla-silk-dual-ocean",    family:"PLA",        line:"Silk Dual",   name:"Océano (Azul/Verde)",   color:"#1E4FC0", color2:"#2F8F6B", priceCLP:27990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"dual" },
+  { id:"pla-silk-dual-neon",     family:"PLA",        line:"Silk Dual",   name:"Neón (Rosa/Púrpura)",   color:"#E24A86", color2:"#6A3FB0", priceCLP:27990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"dual" },
+  // PLA LITE (línea económica)
+  { id:"pla-lite-black",         code:"16100", family:"PLA",        line:"Lite",        name:"Black",                 color:"#000000", priceCLP:12990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-lite-red",           code:"16200", family:"PLA",        line:"Lite",        name:"Red",                   color:"#C12E1F", priceCLP:12990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  { id:"pla-lite-blue",          code:"16601", family:"PLA",        line:"Lite",        name:"Blue",                  color:"#1E4FC0", priceCLP:12990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
+  // PLA GALAXY
+  { id:"pla-galaxy-black",       family:"PLA",        line:"Galaxy",      name:"Galaxy Black",          color:"#151528", priceCLP:26990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"sparkle" },
+  { id:"pla-galaxy-purple",      family:"PLA",        line:"Galaxy",      name:"Galaxy Purple",         color:"#2E1A4A", priceCLP:26990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"sparkle" },
+  { id:"pla-galaxy-green",       family:"PLA",        line:"Galaxy",      name:"Galaxy Green",          color:"#143828", priceCLP:26990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"sparkle" },
+  { id:"pla-galaxy-brown",       family:"PLA",        line:"Galaxy",      name:"Galaxy Brown",          color:"#3A2418", priceCLP:26990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"sparkle" },
+  // PLA MARBLE
+  { id:"pla-marble-white",       family:"PLA",        line:"Marble",      name:"Mármol Blanco",         color:"#E8E4DC", color2:"#7A7A78", priceCLP:24990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"marble" },
+  { id:"pla-marble-stone",       family:"PLA",        line:"Marble",      name:"Piedra Arenisca",       color:"#C2A97B", color2:"#6B5A40", priceCLP:24990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"marble" },
+  { id:"pla-marble-granite",     family:"PLA",        line:"Marble",      name:"Granito",               color:"#5A5A5C", color2:"#2B2B2E", priceCLP:24990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"marble" },
+  // PLA METAL
+  { id:"pla-metal-iron-gray",    family:"PLA",        line:"Metal",       name:"Gris Hierro",           color:"#5F6368", priceCLP:28990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-metal-bronze",       family:"PLA",        line:"Metal",       name:"Bronce",                color:"#8A6338", priceCLP:28990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  { id:"pla-metal-oxide-green",  family:"PLA",        line:"Metal",       name:"Verde Óxido",           color:"#4A7A6B", priceCLP:28990, tempNozzle:"210-230°C", tempBed:"45-65°C", weight:"1kg", finish:"metallic" },
+  // PLA GLOW
+  { id:"pla-glow-green",         code:"15500", family:"PLA",        line:"Glow",        name:"Glow Green",            color:"#B8D98A", priceCLP:29990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"glow" },
+  { id:"pla-glow-blue",          code:"15600", family:"PLA",        line:"Glow",        name:"Glow Blue",             color:"#A8C4D8", priceCLP:29990, tempNozzle:"200-230°C", tempBed:"35-55°C", weight:"1kg", finish:"glow" },
+  // PLA-CF
+  { id:"pla-cf-black",           family:"PLA-CF",     line:"Carbon Fiber",name:"Negro Fibra de Carbono",color:"#1E1E20", priceCLP:39990, tempNozzle:"210-240°C", tempBed:"45-65°C", weight:"1kg", finish:"matte" },
+  { id:"pla-cf-gray",            family:"PLA-CF",     line:"Carbon Fiber",name:"Gris Fibra de Carbono", color:"#4A4A4E", priceCLP:39990, tempNozzle:"210-240°C", tempBed:"45-65°C", weight:"1kg", finish:"matte" },
+  // PETG Translúcido
+  { id:"petg-trans-clear",       code:"31000", family:"PETG",       line:"Translúcido", name:"Translucent Clear",     color:"#E8F0F0", priceCLP:16990, tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  { id:"petg-trans-red",         code:"31200", family:"PETG",       line:"Translúcido", name:"Translucent Red",       color:"#D43848", priceCLP:16990, tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  { id:"petg-trans-orange",      code:"31300", family:"PETG",       line:"Translúcido", name:"Translucent Orange",    color:"#E8823A", priceCLP:16990, tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  { id:"petg-trans-green",       code:"31500", family:"PETG",       line:"Translúcido", name:"Translucent Green",     color:"#3AB870", priceCLP:16990, tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  { id:"petg-trans-blue",        code:"31600", family:"PETG",       line:"Translúcido", name:"Translucent Blue",      color:"#3A8CD4", priceCLP:16990, tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  { id:"petg-trans-purple",      code:"31700", family:"PETG",       line:"Translúcido", name:"Translucent Purple",    color:"#8A5FC4", priceCLP:16990, tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"1kg", finish:"translucent" },
+  // PETG-CF
+  { id:"petg-cf-black",          family:"PETG-CF",    line:"Carbon Fiber",name:"Negro CF",              color:"#1E1E20", priceCLP:44990, tempNozzle:"250-280°C", tempBed:"70-80°C", weight:"1kg", finish:"matte" },
+  { id:"petg-cf-titan-gray",     family:"PETG-CF",    line:"Carbon Fiber",name:"Gris Titanio",          color:"#555559", priceCLP:44990, tempNozzle:"250-280°C", tempBed:"70-80°C", weight:"1kg", finish:"matte" },
+  // PETG-HF
+  { id:"petg-hf-white",          code:"33100", family:"PETG-HF",    line:"High Flow",   name:"White",                 color:"#F3F3EE", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-gray",           code:"33101", family:"PETG-HF",    line:"High Flow",   name:"Gray",                  color:"#8E8E93", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-black",          code:"33102", family:"PETG-HF",    line:"High Flow",   name:"Black",                 color:"#1A1A1C", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-dark-gray",      code:"33103", family:"PETG-HF",    line:"High Flow",   name:"Dark Gray",             color:"#4A4A4E", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-red",            code:"33200", family:"PETG-HF",    line:"High Flow",   name:"Red",                   color:"#C8353A", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-orange",         code:"33300", family:"PETG-HF",    line:"High Flow",   name:"Orange",                color:"#E9632B", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-yellow",         code:"33400", family:"PETG-HF",    line:"High Flow",   name:"Yellow",                color:"#F1B824", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-cream",          code:"33401", family:"PETG-HF",    line:"High Flow",   name:"Cream",                 color:"#F5E6C8", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-green",          code:"33500", family:"PETG-HF",    line:"High Flow",   name:"Green",                 color:"#2E9C54", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-lime",           code:"33501", family:"PETG-HF",    line:"High Flow",   name:"Lime Green",            color:"#A2C814", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-forest",         code:"33502", family:"PETG-HF",    line:"High Flow",   name:"Forest Green",          color:"#1F5C3D", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-blue",           code:"33600", family:"PETG-HF",    line:"High Flow",   name:"Blue",                  color:"#1E4FC0", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-lake",           code:"33601", family:"PETG-HF",    line:"High Flow",   name:"Lake Blue",             color:"#2487A8", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  { id:"petg-hf-peanut",         code:"33801", family:"PETG-HF",    line:"High Flow",   name:"Peanut Brown",          color:"#8A6338", priceCLP:16990, tempNozzle:"240-270°C", tempBed:"70-80°C", weight:"1kg" },
+  // ABS
+  { id:"abs-white",              code:"40100", family:"ABS",        line:"Standard",    name:"White",                 color:"#F3F3EE", priceCLP:23990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  { id:"abs-black",              code:"40101", family:"ABS",        line:"Standard",    name:"Black",                 color:"#1A1A1C", priceCLP:23990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  { id:"abs-gray",               code:"40103", family:"ABS",        line:"Standard",    name:"Gray",                  color:"#8E8E93", priceCLP:23990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  { id:"abs-red",                code:"40200", family:"ABS",        line:"Standard",    name:"Red",                   color:"#C8353A", priceCLP:23990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  { id:"abs-blue",               code:"40600", family:"ABS",        line:"Standard",    name:"Blue",                  color:"#1E4FC0", priceCLP:23990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  // ASA
+  { id:"asa-white",              code:"45100", family:"ASA",        line:"Standard",    name:"White",                 color:"#F3F3EE", priceCLP:26990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  { id:"asa-black",              code:"45101", family:"ASA",        line:"Standard",    name:"Black",                 color:"#1A1A1C", priceCLP:26990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  { id:"asa-gray",               code:"45103", family:"ASA",        line:"Standard",    name:"Gray",                  color:"#A0A0A3", priceCLP:26990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  { id:"asa-brick-red",          code:"45200", family:"ASA",        line:"Standard",    name:"Brick Red",             color:"#A83F3A", priceCLP:26990, tempNozzle:"240-270°C", tempBed:"90-100°C", weight:"1kg" },
+  // ASA-CF
+  { id:"asa-cf-black",           family:"ASA-CF",     line:"Carbon Fiber",name:"Negro CF",              color:"#1E1E20", priceCLP:49990, tempNozzle:"260-290°C", tempBed:"90-100°C", weight:"1kg", finish:"matte" },
+  // TPU
+  { id:"tpu-95a-white",          family:"TPU",        line:"95A",         name:"Blanco",                color:"#F3F3EE", priceCLP:32990, tempNozzle:"220-240°C", tempBed:"30-60°C", weight:"1kg", finish:"flex" },
+  { id:"tpu-95a-black",          family:"TPU",        line:"95A",         name:"Negro",                 color:"#1A1A1C", priceCLP:32990, tempNozzle:"220-240°C", tempBed:"30-60°C", weight:"1kg", finish:"flex" },
+  { id:"tpu-95a-red",            family:"TPU",        line:"95A",         name:"Rojo",                  color:"#C8353A", priceCLP:32990, tempNozzle:"220-240°C", tempBed:"30-60°C", weight:"1kg", finish:"flex" },
+  { id:"tpu-95a-blue",           family:"TPU",        line:"95A",         name:"Azul",                  color:"#1E4FC0", priceCLP:32990, tempNozzle:"220-240°C", tempBed:"30-60°C", weight:"1kg", finish:"flex" },
+  { id:"tpu-95a-yellow",         family:"TPU",        line:"95A",         name:"Amarillo",              color:"#F1B824", priceCLP:32990, tempNozzle:"220-240°C", tempBed:"30-60°C", weight:"1kg", finish:"flex" },
+  { id:"tpu-85a-clear",          family:"TPU",        line:"85A",         name:"Translúcido Suave",     color:"#E8F0F0", priceCLP:36990, tempNozzle:"220-240°C", tempBed:"30-60°C", weight:"500g", finish:"flex" },
+  // PA
+  { id:"pa-black",               family:"PA",         line:"Nylon",       name:"Negro",                 color:"#1A1A1C", priceCLP:44990, tempNozzle:"270-290°C", tempBed:"80-100°C", weight:"1kg", needsAMS:true },
+  { id:"pa-white",               family:"PA",         line:"Nylon",       name:"Natural",               color:"#E6E0D0", priceCLP:44990, tempNozzle:"270-290°C", tempBed:"80-100°C", weight:"1kg", needsAMS:true },
+  // PAHT-CF / PA-CF
+  { id:"paht-cf-black",          family:"PAHT-CF",    line:"High Temp CF",name:"Negro Alta Temp CF",    color:"#1E1E20", priceCLP:79990, tempNozzle:"290-310°C", tempBed:"90-100°C", weight:"1kg", finish:"matte", needsAMS:true },
+  { id:"pa-cf-black",            family:"PA-CF",      line:"Nylon CF",    name:"Negro Nylon CF",        color:"#1E1E20", priceCLP:69990, tempNozzle:"270-300°C", tempBed:"80-100°C", weight:"1kg", finish:"matte", needsAMS:true },
+  // PC
+  { id:"pc-white",               family:"PC",         line:"Policarbonato",name:"Blanco",               color:"#F3F3EE", priceCLP:39990, tempNozzle:"270-300°C", tempBed:"100-110°C", weight:"1kg" },
+  { id:"pc-black",               family:"PC",         line:"Policarbonato",name:"Negro",                color:"#1A1A1C", priceCLP:39990, tempNozzle:"270-300°C", tempBed:"100-110°C", weight:"1kg" },
+  { id:"pc-clear",               family:"PC",         line:"Policarbonato",name:"Translúcido",          color:"#E8F0F0", priceCLP:42990, tempNozzle:"270-300°C", tempBed:"100-110°C", weight:"1kg", finish:"translucent" },
+  // PET-CF
+  { id:"pet-cf-black",           family:"PET-CF",     line:"Carbon Fiber",name:"Negro PET CF",          color:"#1E1E20", priceCLP:54990, tempNozzle:"260-290°C", tempBed:"70-80°C", weight:"1kg", finish:"matte" },
+  // Support
+  { id:"support-pla",            family:"Support",    line:"Para PLA",    name:"Soporte PLA (Blanco)",  color:"#EDEDE8", priceCLP:29990, tempNozzle:"190-230°C", tempBed:"35-55°C", weight:"500g" },
+  { id:"support-petg",           family:"Support",    line:"Para PETG",   name:"Soporte PETG (Negro)",  color:"#2A2A2C", priceCLP:32990, tempNozzle:"230-260°C", tempBed:"70-80°C", weight:"500g" },
+  { id:"support-pva",            family:"Support",    line:"PVA Soluble", name:"PVA Soluble en Agua",   color:"#E8DFC8", priceCLP:49990, tempNozzle:"190-210°C", tempBed:"45-60°C", weight:"500g", needsAMS:true },
+];
+</script>
+
+<!-- Single JSX block: all components + mount. Inline so file:// won't CORS-block Babel fetching .jsx files. -->
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo, useCallback } = React;
+
+// ===== Format helpers =====
+const formatCLP = (n) => {
+  const value = Number(n);
+  if (n == null || !Number.isFinite(value)) return "—";
+  return "$" + Math.round(value).toLocaleString("es-CL");
+};
+
+const AVAILABILITY = {
+  "in-stock":     { label: "En stock",       dot: "var(--ok)" },
+  "low-stock":    { label: "Pocas unidades", dot: "var(--warn)" },
+  "out-of-stock": { label: "Agotado",        dot: "var(--err)" },
+  "discontinued": { label: "Descontinuado",  dot: "var(--muted)" },
+};
+
+// ===== Swatch =====
+function Swatch({ item, size = 64, shape = "rounded", owned = false, onClick, selected = false, spoolStats = null }) {
+  const radiusByShape = { rounded: 10, square: 2, pill: size / 2, circle: "50%", spool: "50%" };
+  const radius = radiusByShape[shape] ?? 10;
+
+  const c1 = item.color;
+  const c2 = item.color2 || item.color;
+  const finish = item.finish;
+
+  let background = c1;
+  if (finish === "dual" || (item.color2 && finish === "marble")) {
+    background = `linear-gradient(135deg, ${c1} 0%, ${c1} 48%, ${c2} 52%, ${c2} 100%)`;
+  } else if (finish === "marble") {
+    background = `
+      radial-gradient(ellipse 60% 30% at 30% 20%, ${c2} 0%, transparent 60%),
+      radial-gradient(ellipse 40% 25% at 70% 70%, ${c2} 0%, transparent 55%),
+      radial-gradient(ellipse 50% 20% at 20% 80%, ${c2} 0%, transparent 50%),
+      ${c1}
+    `;
+  } else if (finish === "metallic") {
+    background = `linear-gradient(135deg,
+      color-mix(in oklab, ${c1} 100%, white 25%) 0%,
+      ${c1} 45%,
+      color-mix(in oklab, ${c1} 100%, black 20%) 100%)`;
+  } else if (finish === "sparkle") {
+    background = `
+      radial-gradient(circle at 20% 30%, rgba(255,255,255,0.7) 0.5px, transparent 1.2px),
+      radial-gradient(circle at 70% 20%, rgba(255,255,255,0.6) 0.5px, transparent 1.2px),
+      radial-gradient(circle at 40% 70%, rgba(255,255,255,0.6) 0.5px, transparent 1.2px),
+      radial-gradient(circle at 85% 80%, rgba(255,255,255,0.8) 0.5px, transparent 1.5px),
+      radial-gradient(circle at 55% 45%, rgba(255,255,255,0.5) 0.5px, transparent 1px),
+      radial-gradient(circle at 15% 85%, rgba(255,255,255,0.7) 0.5px, transparent 1.2px),
+      radial-gradient(circle at 90% 50%, rgba(255,255,255,0.6) 0.5px, transparent 1px),
+      ${c1}
+    `;
+  } else if (finish === "translucent") {
+    background = `linear-gradient(135deg,
+      color-mix(in oklab, ${c1} 100%, white 40%) 0%,
+      ${c1} 60%,
+      color-mix(in oklab, ${c1} 100%, black 10%) 100%)`;
+  }
+
+  const isLight = (() => {
+    const hex = c1.replace("#", "");
+    if (hex.length !== 6) return false;
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.78;
+  })();
+
+  const usedPct = spoolStats && spoolStats.totalInitial > 0
+    ? Math.min(100, Math.max(0, Math.round((spoolStats.totalUsed / spoolStats.totalInitial) * 100)))
+    : null;
+  const remainingPct = usedPct != null ? 100 - usedPct : null;
+
+  const isSpool = shape === "spool";
+  const titleSuffix = remainingPct != null ? ` · ${remainingPct}% restante` : "";
+
+  const uid = React.useId();
+
+  if (isSpool) {
+    // Side-view spool (axis horizontal): right flange visible as a tall ellipse
+    // (perspective: short radius along the axis), wound-filament cylinder
+    // extends to the left between the two flanges.
+    const cy = 50;
+    const flangeRX = 11;       // flange depth (squashed by perspective)
+    const flangeRY = 35;       // flange height
+    const rFcx = 70;           // right (front) flange center
+    const lFcx = 30;           // left (back) flange center
+    const cylLen = rFcx - lFcx;
+
+    // Hub on the right flange (also squashed)
+    const hubRX = 4;
+    const hubRY = 13;
+    const axleRX = 1.9;
+    const axleRY = 5.8;
+
+    // Wound filament radius — shrinks as the spool empties
+    const fillFrac = remainingPct != null ? remainingPct / 100 : 1;
+    const minFilRY = hubRY + 1.5;
+    const maxFilRY = flangeRY - 3;
+    const filRY = minFilRY + (maxFilRY - minFilRY) * fillFrac;
+    const filTop = cy - filRY;
+    const filBot = cy + filRY;
+
+    const flangeId    = `flange-${uid}`;
+    const filamentId  = `fil-${uid}`;
+    const sideId      = `side-${uid}`;
+    const hubGradId   = `hub-${uid}`;
+    const wrapShineId = `wrap-${uid}`;
+    const wrapHatchId = `hatch-${uid}`;
+
+    const sealedCount = spoolStats?.sealedCount || 0;
+    const allSealed   = sealedCount > 0 && sealedCount === spoolStats?.count;
+    const anySealed   = sealedCount > 0;
+
+    return (
+      <button
+        className={`swatch swatch--spool ${selected ? "swatch--selected" : ""} ${owned ? "swatch--owned" : ""}`}
+        onClick={onClick}
+        style={{ width: size, height: size }}
+        title={`${item.family} ${item.line} · ${item.name}${item.code ? ` · #${item.code}` : ""}${titleSuffix}`}
+        aria-label={`${item.family} ${item.line} ${item.name}${item.code ? ` código ${item.code}` : ""}`}
+      >
+        <svg className="swatch-spool-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            {/* Wound filament cylinder shading (light top → dark bottom) */}
+            <linearGradient id={sideId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%"  stopColor={`color-mix(in oklab, ${c1} 100%, white 18%)`} />
+              <stop offset="38%" stopColor={c1} />
+              <stop offset="100%" stopColor={`color-mix(in oklab, ${c1} 100%, black 42%)`} />
+            </linearGradient>
+            {/* Vignette darken at the cylinder ends (near the flanges) */}
+            <linearGradient id={filamentId} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%"  stopColor="rgba(0,0,0,0.32)" />
+              <stop offset="14%" stopColor="rgba(0,0,0,0)" />
+              <stop offset="86%" stopColor="rgba(0,0,0,0)" />
+              <stop offset="100%" stopColor="rgba(0,0,0,0.32)" />
+            </linearGradient>
+            {/* Flange plastic — light gray, lit from upper-left */}
+            <radialGradient id={flangeId} cx="32%" cy="22%" r="90%">
+              <stop offset="0%"  stopColor="#eef0f3" />
+              <stop offset="55%" stopColor="#c4c8ce" />
+              <stop offset="100%" stopColor="#8a8e95" />
+            </radialGradient>
+            {/* Hub recess (slightly darker than flange) */}
+            <radialGradient id={hubGradId} cx="40%" cy="30%" r="80%">
+              <stop offset="0%"  stopColor="#9a9ea5" />
+              <stop offset="100%" stopColor="#5e6168" />
+            </radialGradient>
+          </defs>
+
+          {/* Soft contact shadow under the spool */}
+          <ellipse cx="50" cy={cy + flangeRY + 3} rx="38" ry="2.4" fill="rgba(0,0,0,0.22)" />
+
+          {/* 1. Left/back flange — only its top & bottom edges peek above/below the cylinder */}
+          <ellipse cx={lFcx} cy={cy} rx={flangeRX} ry={flangeRY} fill={`url(#${flangeId})`} />
+          <ellipse cx={lFcx} cy={cy} rx={flangeRX} ry={flangeRY} fill="none" stroke="rgba(40,44,52,0.55)" strokeWidth="0.5" />
+
+          {/* 2. Wound filament cylinder body (rectangle between the two flanges) */}
+          <rect x={lFcx} y={filTop} width={cylLen} height={filBot - filTop} fill={`url(#${sideId})`} />
+
+          {/* 3. Striations: many fine horizontal lines to suggest wound strands */}
+          <g stroke="rgba(0,0,0,0.32)" strokeWidth="0.22" fill="none">
+            {Array.from({ length: 26 }).map((_, i) => {
+              const t = (i + 0.5) / 26;
+              const y = filTop + t * (filBot - filTop);
+              return <line key={i} x1={lFcx} y1={y} x2={rFcx} y2={y} />;
+            })}
+          </g>
+          {/* Subtle highlight strands near the top */}
+          <g stroke={`color-mix(in oklab, ${c1} 100%, white 45%)`} strokeWidth="0.28" fill="none" opacity="0.55">
+            {Array.from({ length: 5 }).map((_, i) => {
+              const y = filTop + (i + 1) * (filBot - filTop) * 0.045;
+              return <line key={i} x1={lFcx} y1={y} x2={rFcx} y2={y} />;
+            })}
+          </g>
+          {/* End vignette to suggest the cylinder curves back into the flanges */}
+          <rect x={lFcx} y={filTop} width={cylLen} height={filBot - filTop} fill={`url(#${filamentId})`} />
+          {/* Crisp top & bottom edge of the cylinder */}
+          <line x1={lFcx} y1={filTop} x2={rFcx} y2={filTop} stroke="rgba(0,0,0,0.45)" strokeWidth="0.4" />
+          <line x1={lFcx} y1={filBot} x2={rFcx} y2={filBot} stroke="rgba(0,0,0,0.55)" strokeWidth="0.5" />
+
+          {/* 4. Right/front flange — fully visible, perforated */}
+          <ellipse cx={rFcx} cy={cy} rx={flangeRX} ry={flangeRY} fill={`url(#${flangeId})`} />
+          {/* perforation pattern: concentric dashed rings */}
+          <g fill="none" stroke="rgba(70,75,82,0.55)" strokeWidth="0.45" strokeDasharray="0.5 1.1">
+            {[0.93, 0.85, 0.77, 0.69, 0.61, 0.53, 0.45].map((r, i) => (
+              <ellipse key={i} cx={rFcx} cy={cy} rx={flangeRX * r} ry={flangeRY * r} />
+            ))}
+          </g>
+          {/* outer rim shadow */}
+          <ellipse cx={rFcx} cy={cy} rx={flangeRX} ry={flangeRY} fill="none" stroke="rgba(40,44,52,0.7)" strokeWidth="0.55" />
+          {/* top highlight on the rim */}
+          <path
+            d={`M ${rFcx - flangeRX * 0.85} ${cy - flangeRY * 0.55} A ${flangeRX} ${flangeRY} 0 0 1 ${rFcx + flangeRX * 0.4} ${cy - flangeRY * 0.95}`}
+            fill="none" stroke="rgba(255,255,255,0.7)" strokeWidth="0.5"
+          />
+
+          {/* 5. Hub recess + axle hole on right flange */}
+          <ellipse cx={rFcx} cy={cy} rx={hubRX} ry={hubRY} fill={`url(#${hubGradId})`} />
+          <ellipse cx={rFcx} cy={cy} rx={hubRX} ry={hubRY} fill="none" stroke="rgba(0,0,0,0.45)" strokeWidth="0.45" />
+          <ellipse cx={rFcx} cy={cy} rx={axleRX} ry={axleRY} fill="#1f2228" />
+          <ellipse cx={rFcx} cy={cy} rx={axleRX} ry={axleRY} fill="none" stroke="rgba(0,0,0,0.7)" strokeWidth="0.4" />
+
+          {finish === "glow" && (
+            <rect x={lFcx} y={filTop} width={cylLen} height={filBot - filTop}
+                  fill="none" stroke={c1} strokeWidth="0.8" opacity="0.6" />
+          )}
+
+          {/* Sealed shrink-wrap film overlay (when all spools of this filament are sealed) */}
+          {allSealed && (
+            <>
+              <defs>
+                <linearGradient id={wrapShineId} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%"  stopColor="rgba(255,255,255,0.55)" />
+                  <stop offset="22%" stopColor="rgba(255,255,255,0)" />
+                  <stop offset="48%" stopColor="rgba(255,255,255,0)" />
+                  <stop offset="56%" stopColor="rgba(255,255,255,0.45)" />
+                  <stop offset="68%" stopColor="rgba(255,255,255,0)" />
+                  <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+                </linearGradient>
+                <pattern id={wrapHatchId} patternUnits="userSpaceOnUse" width="3" height="3" patternTransform="rotate(45)">
+                  <line x1="0" y1="0" x2="0" y2="3" stroke="rgba(255,255,255,0.18)" strokeWidth="0.6" />
+                </pattern>
+              </defs>
+              {/* Film over the wound filament cylinder */}
+              <rect x={lFcx} y={filTop} width={cylLen} height={filBot - filTop} fill={`url(#${wrapHatchId})`} />
+              <rect x={lFcx} y={filTop} width={cylLen} height={filBot - filTop} fill={`url(#${wrapShineId})`} />
+              {/* Film over the right flange face */}
+              <ellipse cx={rFcx} cy={cy} rx={flangeRX} ry={flangeRY} fill={`url(#${wrapHatchId})`} />
+              <ellipse cx={rFcx} cy={cy} rx={flangeRX} ry={flangeRY} fill={`url(#${wrapShineId})`} opacity="0.85" />
+              {/* Cool-tinted edge of the film */}
+              <ellipse cx={rFcx} cy={cy} rx={flangeRX + 0.4} ry={flangeRY + 0.4}
+                       fill="none" stroke="rgba(140,200,235,0.65)" strokeWidth="0.6" />
+              <line x1={lFcx} y1={filTop - 0.4} x2={rFcx} y2={filTop - 0.4} stroke="rgba(140,200,235,0.55)" strokeWidth="0.5" />
+              <line x1={lFcx} y1={filBot + 0.4} x2={rFcx} y2={filBot + 0.4} stroke="rgba(140,200,235,0.55)" strokeWidth="0.5" />
+              {/* "Pinch" creases at the cylinder ends, like sealed shrink wrap */}
+              <path d={`M ${lFcx} ${cy} L ${lFcx - 4} ${cy - 6} M ${lFcx} ${cy} L ${lFcx - 5} ${cy + 5} M ${lFcx} ${cy} L ${lFcx - 3} ${cy - 2}`}
+                    stroke="rgba(255,255,255,0.45)" strokeWidth="0.5" fill="none" strokeLinecap="round" />
+            </>
+          )}
+        </svg>
+
+        {/* Sealed sticker badge */}
+        {anySealed && (
+          <span className={`swatch-spool-seal${allSealed ? "" : " swatch-spool-seal--partial"}`}
+                title={allSealed ? "Carrete sellado" : `${sealedCount} de ${spoolStats.count} sellados`}
+                aria-label="sellado">
+            <svg width="9" height="9" viewBox="0 0 12 12" fill="none">
+              <rect x="2.5" y="5.5" width="7" height="5" rx="1" stroke="currentColor" strokeWidth="1.2"/>
+              <path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+            </svg>
+          </span>
+        )}
+
+        {remainingPct != null && (
+          <span className="swatch-spool-pct" aria-label={`${remainingPct}% restante`}>{remainingPct}%</span>
+        )}
+        {owned && (
+          <span className="swatch-check" aria-label="En mi inventario">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+              <path d="M1.5 5L4 7.5L8.5 2.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </span>
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <button
+      className={`swatch ${selected ? "swatch--selected" : ""} ${owned ? "swatch--owned" : ""}`}
+      onClick={onClick}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        background,
+        boxShadow: finish === "glow"
+          ? `inset 0 0 14px ${c1}, 0 0 0 1px ${isLight ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.08)"}`
+          : `inset 0 1px 0 rgba(255,255,255,0.25), inset 0 -1px 0 rgba(0,0,0,0.12), 0 0 0 1px ${isLight ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.06)"}`,
+      }}
+      title={`${item.family} ${item.line} · ${item.name}${item.code ? ` · #${item.code}` : ""}${titleSuffix}`}
+      aria-label={`${item.family} ${item.line} ${item.name}${item.code ? ` código ${item.code}` : ""}`}
+    >
+      {owned && (
+        <span className="swatch-check" aria-label="En mi inventario">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <path d="M1.5 5L4 7.5L8.5 2.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+        </span>
+      )}
+      {usedPct != null && (
+        <span className="swatch-spool-pct" aria-label={`${usedPct}% usado`}>{usedPct}%</span>
+      )}
+    </button>
+  );
+}
+
+// ===== Icons =====
+const Icon = {
+  Home:   (p) => <svg {...p} width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 6.5L7 2.3L12 6.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/><path d="M3.5 6.1V11.5H10.5V6.1" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/><path d="M5.8 11.5V8.2H8.2V11.5" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/></svg>,
+  Search: (p) => <svg {...p} width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="6" cy="6" r="4" stroke="currentColor" strokeWidth="1.4"/><path d="M9.5 9.5L12 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
+  X:      (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
+  Plus:   (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2V10M2 6H10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
+  Minus:  (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6H10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
+  Check:  (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6L5 9L10 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  Sliders:(p) => <svg {...p} width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 4H12M2 7H8M2 10H10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><circle cx="10" cy="4" r="1.5" fill="currentColor"/><circle cx="6" cy="7" r="1.5" fill="currentColor"/><circle cx="8" cy="10" r="1.5" fill="currentColor"/></svg>,
+  Spool:  (p) => <svg {...p} width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.2" stroke="currentColor" strokeWidth="1.3"/><circle cx="7" cy="7" r="1.7" stroke="currentColor" strokeWidth="1.3"/><path d="M7 1.8V4M7 10V12.2M1.8 7H4M10 7H12.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>,
+  Grid:   (p) => <svg {...p} width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1.8" y="1.8" width="4" height="4" rx="0.6" stroke="currentColor" strokeWidth="1.3"/><rect x="8.2" y="1.8" width="4" height="4" rx="0.6" stroke="currentColor" strokeWidth="1.3"/><rect x="1.8" y="8.2" width="4" height="4" rx="0.6" stroke="currentColor" strokeWidth="1.3"/><rect x="8.2" y="8.2" width="4" height="4" rx="0.6" stroke="currentColor" strokeWidth="1.3"/></svg>,
+  Trash:  (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 3.5H9.5M4.8 3.5V2.5C4.8 2 5.1 1.7 5.5 1.7H6.5C6.9 1.7 7.2 2 7.2 2.5V3.5M3.5 3.5L4 10.3C4 10.7 4.3 11 4.7 11H7.3C7.7 11 8 10.7 8 10.3L8.5 3.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg>,
+  Chevron:(p) => <svg {...p} width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3 4L5 6L7 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  Grip:   (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="4" cy="3" r="1" fill="currentColor"/><circle cx="8" cy="3" r="1" fill="currentColor"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="8" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="9" r="1" fill="currentColor"/><circle cx="8" cy="9" r="1" fill="currentColor"/></svg>,
+  Lock:   (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2.5" y="5.5" width="7" height="5" rx="1" stroke="currentColor" strokeWidth="1.2"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/><circle cx="6" cy="8" r="0.7" fill="currentColor"/></svg>,
+  Unlock: (p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2.5" y="5.5" width="7" height="5" rx="1" stroke="currentColor" strokeWidth="1.2"/><path d="M4 5.5V4a2 2 0 0 1 3.7-1.05" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/><circle cx="6" cy="8" r="0.7" fill="currentColor"/></svg>,
+  Archive:(p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1.7" y="2.2" width="8.6" height="2.4" rx="0.5" stroke="currentColor" strokeWidth="1.2"/><path d="M2.6 4.6V9.5C2.6 9.9 2.9 10.2 3.3 10.2H8.7C9.1 10.2 9.4 9.9 9.4 9.5V4.6" stroke="currentColor" strokeWidth="1.2"/><path d="M4.8 6.6H7.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg>,
+  Unarchive:(p) => <svg {...p} width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1.7" y="2.2" width="8.6" height="2.4" rx="0.5" stroke="currentColor" strokeWidth="1.2"/><path d="M2.6 4.6V9.5C2.6 9.9 2.9 10.2 3.3 10.2H8.7C9.1 10.2 9.4 9.9 9.4 9.5V4.6" stroke="currentColor" strokeWidth="1.2"/><path d="M6 9V6M4.4 7.4L6 5.8L7.6 7.4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+};
+
+// ===== Detail panel =====
+function DetailPanel({ item, inventory, onUpdate, onDelete, onClose, spools = [], onCreateSpool, onOpenSpools, onSetArchived }) {
+  if (!item) return null;
+  const inv = inventory[item.id] || { owned: false, quantity: 0, customPrice: null, availability: "in-stock", notes: "" };
+  const allMySpools = spools.filter((s) => s.filamentId === item.id);
+  const mySpools = allMySpools.filter((s) => !s.archived);
+  const archivedSpools = allMySpools.filter((s) => s.archived);
+  const totalRemaining = mySpools.reduce((sum, s) => sum + spoolRemaining(s), 0);
+  const isOwned = mySpools.length > 0 || !!inv.owned || (inv.quantity || 0) > 0;
+
+  const setField = (field, value) => {
+    onUpdate(item.id, { ...inv, [field]: value });
+  };
+
+  const price = inv.customPrice != null ? inv.customPrice : item.priceCLP;
+  const isCustomPrice = inv.customPrice != null;
+
+  return (
+    <aside className="detail-panel" role="dialog" aria-label={`Detalles ${item.name}`}>
+      <div className="detail-head">
+        <div className="detail-head-swatch">
+          <Swatch item={item} size={80} shape="rounded" owned={isOwned} />
+        </div>
+        <div className="detail-head-text">
+          <div className="detail-family">
+            {item.family} · {item.line}
+            {item.code && <span className="detail-code">#{item.code}</span>}
+          </div>
+          <h2 className="detail-name">{item.name}</h2>
+          <div className="detail-hex"><code>{item.color}{item.color2 ? ` · ${item.color2}` : ""}</code></div>
+        </div>
+        <button className="icon-btn icon-btn--close" onClick={onClose} aria-label="Cerrar">
+          <Icon.X />
+        </button>
+      </div>
+
+      <div className="detail-body">
+        {mySpools.length === 0 && (
+          <>
+            <div className="field-row">
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={!!inv.owned || (inv.quantity || 0) > 0}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    onUpdate(item.id, { ...inv, owned: checked, quantity: checked ? Math.max(1, parseInt(inv.quantity) || 0) : 0 });
+                  }}
+                />
+                <span className="switch-track"><span className="switch-thumb" /></span>
+                <span className="switch-label">
+                  {isOwned ? "Lo tengo en mi inventario" : "No lo tengo"}
+                </span>
+              </label>
+            </div>
+
+            <div className="field-row field-row--split">
+              <div className="field-label">Rollos manuales</div>
+              <div className="stepper">
+                <button
+                  className="stepper-btn"
+                  onClick={() => {
+                    const next = Math.max(0, (inv.quantity || 0) - 1);
+                    onUpdate(item.id, { ...inv, quantity: next, owned: next > 0 });
+                  }}
+                  aria-label="Disminuir"
+                ><Icon.Minus /></button>
+                <input
+                  type="number"
+                  className="stepper-input"
+                  value={inv.quantity || 0}
+                  min="0"
+                  onChange={(e) => {
+                    const v = Math.max(0, parseInt(e.target.value) || 0);
+                    onUpdate(item.id, { ...inv, quantity: v, owned: v > 0 });
+                  }}
+                />
+                <button
+                  className="stepper-btn"
+                  onClick={() => {
+                    const next = (inv.quantity || 0) + 1;
+                    onUpdate(item.id, { ...inv, quantity: next, owned: true });
+                  }}
+                  aria-label="Aumentar"
+                ><Icon.Plus /></button>
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="field-row field-row--split">
+          <div className="field-label">
+            Precio <span className="field-hint">{isCustomPrice ? "personalizado" : "referencia"}</span>
+          </div>
+          <div className="price-input-wrap">
+            <span className="price-prefix">$</span>
+            <input
+              type="number"
+              className="price-input"
+              value={price}
+              onChange={(e) => {
+                const v = parseInt(e.target.value);
+                setField("customPrice", isNaN(v) ? null : v);
+              }}
+            />
+            {isCustomPrice && (
+              <button
+                className="link-btn"
+                onClick={() => setField("customPrice", null)}
+                title="Volver a precio de referencia"
+              >
+                Restaurar
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="field-row">
+          <div className="field-label">Disponibilidad</div>
+          <div className="pill-group" role="radiogroup">
+            {Object.entries(AVAILABILITY).map(([key, cfg]) => (
+              <button
+                key={key}
+                role="radio"
+                aria-checked={inv.availability === key}
+                className={`pill ${inv.availability === key ? "pill--active" : ""}`}
+                onClick={() => setField("availability", key)}
+              >
+                <span className="pill-dot" style={{ background: cfg.dot }} />
+                {cfg.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field-row">
+          <div className="field-label">Carretes ({mySpools.length})</div>
+          {mySpools.length > 0 && (
+            <div className="detail-spools">
+              {mySpools.map((sp) => {
+                const rem = spoolRemaining(sp);
+                const pct = sp.initialG > 0 ? (rem / sp.initialG) * 100 : 0;
+                return (
+                  <div key={sp.id} className="detail-spool-item">
+                    <div className="detail-spool-label" onClick={onOpenSpools} role="button" title="Ver en carretes" style={{ cursor: "pointer" }}>
+                      {sp.label || `${formatG(sp.initialG)} spool`}
+                    </div>
+                    <div className="spool-progress-bar" style={{ flex: 1 }} onClick={onOpenSpools} role="button" title="Ver en carretes">
+                      <div className="spool-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="detail-spool-rem">{formatG(rem)}</div>
+                    {onSetArchived && (
+                      <button
+                        className="icon-btn"
+                        onClick={(e) => { e.stopPropagation(); onSetArchived(sp.id, true); }}
+                        title="Archivar carrete"
+                        aria-label="Archivar carrete"
+                      ><Icon.Archive /></button>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="detail-spool-total">Total restante: <strong>{formatG(totalRemaining)}</strong></div>
+            </div>
+          )}
+          <button className="btn btn-secondary" style={{ marginTop: 8 }} onClick={() => onCreateSpool && onCreateSpool(item.id)}>
+            <Icon.Plus /> Nuevo carrete
+          </button>
+          {archivedSpools.length > 0 && (
+            <div className="detail-spools-archived">
+              <div className="detail-spools-archived-title">
+                <Icon.Archive /> Archivados ({archivedSpools.length})
+              </div>
+              {archivedSpools.map((sp) => {
+                const rem = spoolRemaining(sp);
+                const pct = sp.initialG > 0 ? (rem / sp.initialG) * 100 : 0;
+                return (
+                  <div key={sp.id} className="detail-spool-item detail-spool-item--archived">
+                    <div className="detail-spool-label" onClick={onOpenSpools} role="button" title="Ver en carretes" style={{ cursor: "pointer" }}>
+                      {sp.label || `${formatG(sp.initialG)} spool`}
+                    </div>
+                    <div className="spool-progress-bar" style={{ flex: 1 }}>
+                      <div className="spool-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="detail-spool-rem">{formatG(rem)}</div>
+                    {onSetArchived && (
+                      <button
+                        className="icon-btn"
+                        onClick={(e) => { e.stopPropagation(); onSetArchived(sp.id, false); }}
+                        title="Desarchivar carrete"
+                        aria-label="Desarchivar carrete"
+                      ><Icon.Unarchive /></button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="spec-grid">
+          <div className="spec">
+            <div className="spec-label">Boquilla</div>
+            <div className="spec-value">{item.tempNozzle}</div>
+          </div>
+          <div className="spec">
+            <div className="spec-label">Cama</div>
+            <div className="spec-value">{item.tempBed}</div>
+          </div>
+          <div className="spec">
+            <div className="spec-label">Peso</div>
+            <div className="spec-value">{item.weight}</div>
+          </div>
+          <div className="spec">
+            <div className="spec-label">AMS</div>
+            <div className="spec-value">{item.needsAMS ? "Requerido" : "Compatible"}</div>
+          </div>
+        </div>
+
+        <div className="detail-footer">
+          {item.code && <div className="detail-id">Código Bambu · <code>{item.code}</code></div>}
+          <div className="detail-id">ID · <code>{item.id}</code></div>
+          {item.custom && onDelete && (
+            <>
+              <button
+                type="button"
+                className="btn btn-danger detail-delete-btn"
+                disabled={allMySpools.length > 0}
+                title={allMySpools.length > 0 ? "Elimina sus carretes antes de borrar este color" : ""}
+                onClick={() => {
+                  if (window.confirm(`¿Eliminar "${item.name}" del catálogo personalizado?`)) onDelete(item.id);
+                }}
+              >
+                <Icon.Trash /> Eliminar personalizado
+              </button>
+              {allMySpools.length > 0 && (
+                <div className="form-help form-help--warn">
+                  No se puede eliminar mientras tenga carretes asociados.
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+// ===== Local storage hook =====
+const STORAGE_KEY = "filamentos_inventory_v1";
+const TWEAKS_KEY  = "filamentos_tweaks_v1";
+const CUSTOMS_KEY = "filamentos_custom_v1";
+const SPOOLS_KEY  = "filamentos_spools_v1";
+const CALC_KEY    = "filamentos_calc_v1";
+
+function parseGrams(str) {
+  if (str == null) return NaN;
+  const s = String(str).replace(",", ".").trim();
+  if (!s) return NaN;
+  const n = parseFloat(s);
+  return isFinite(n) ? n : NaN;
+}
+
+function roundGrams(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function formatG(n) {
+  const v = roundGrams(n);
+  return `${v.toLocaleString("es-CL", { maximumFractionDigits: 2 })} g`;
+}
+
+function weightToGrams(w) {
+  if (!w) return 1000;
+  const m = String(w).match(/([\d.]+)\s*(kg|g)?/i);
+  if (!m) return 1000;
+  const n = parseFloat(m[1]);
+  if (!isFinite(n)) return 1000;
+  const unit = (m[2] || "kg").toLowerCase();
+  return unit === "kg" ? n * 1000 : n;
+}
+
+function todayISO() {
+  const d = new Date();
+  const off = d.getTimezoneOffset();
+  const local = new Date(d.getTime() - off * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function spoolUsed(sp) {
+  return (sp.entries || []).reduce((s, e) => s + (parseFloat(e.grams) || 0), 0);
+}
+function spoolRemaining(sp) {
+  return Math.max(0, (sp.initialG || 0) - spoolUsed(sp));
+}
+
+function usageExceedsRemaining(grams, remaining) {
+  if (!isFinite(grams)) return false;
+  return roundGrams(grams) > roundGrams(remaining);
+}
+
+function canUseRemaining(grams, remaining) {
+  return isFinite(grams) && grams > 0 && !usageExceedsRemaining(grams, remaining);
+}
+
+function normalizeUsageForRemaining(grams, remaining) {
+  if (isFinite(grams) && isFinite(remaining) && grams > remaining && !usageExceedsRemaining(grams, remaining)) {
+    return remaining;
+  }
+  return grams;
+}
+
+const TWEAK_DEFAULTS = {
+  theme: "light",
+  swatchSize: 64,
+  swatchShape: "spool",
+  density: "cozy",
+  showTweaks: false,
+  familiesCollapsed: typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 720px)").matches,
+};
+
+function useLocal(key, initial) {
+  const [val, setVal] = useState(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) return { ...initial, ...JSON.parse(raw) };
+    } catch (e) {}
+    return initial;
+  });
+  useEffect(() => {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }, [key, val]);
+  return [val, setVal];
+}
+
+// ===== Tweaks panel =====
+function TweaksPanel({ tweaks, setTweaks, onExport, onImport }) {
+  const set = (k, v) => setTweaks((t) => ({ ...t, [k]: v }));
+  const fileRef = React.useRef(null);
+  return (
+    <div className="tweaks">
+      <div className="tweaks-head">
+        <span className="tweaks-title">Tweaks</span>
+        <button className="icon-btn" onClick={() => set("showTweaks", false)} aria-label="Cerrar">
+          <Icon.X />
+        </button>
+      </div>
+
+      <div className="tweaks-group">
+        <div className="tweaks-label">Tema</div>
+        <div className="tweak-seg">
+          {["light", "dark"].map((v) => (
+            <button key={v} className={tweaks.theme === v ? "active" : ""} onClick={() => set("theme", v)}>
+              {v === "light" ? "Claro" : "Oscuro"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tweaks-group">
+        <div className="tweaks-label">Forma del swatch</div>
+        <div className="tweak-seg tweak-seg--grid">
+          {[["spool","Carrete"],["rounded","Redondeado"],["square","Cuadrado"],["circle","Círculo"]].map(([v, l]) => (
+            <button key={v} className={tweaks.swatchShape === v ? "active" : ""} onClick={() => set("swatchShape", v)}>{l}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tweaks-group">
+        <div className="tweaks-label">Densidad</div>
+        <div className="tweak-seg">
+          {[["tight","Compacta"],["cozy","Normal"],["roomy","Amplia"]].map(([v, l]) => (
+            <button key={v} className={tweaks.density === v ? "active" : ""} onClick={() => set("density", v)}>{l}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tweaks-group">
+        <div className="tweaks-label">Tamaño del swatch</div>
+        <div className="tweak-slider">
+          <input
+            type="range"
+            min="40" max="120" step="4"
+            value={tweaks.swatchSize || 64}
+            onChange={(e) => set("swatchSize", parseInt(e.target.value))}
+          />
+          <span className="tweak-slider-val">{tweaks.swatchSize || 64}px</span>
+        </div>
+      </div>
+
+      <div className="tweaks-group">
+        <div className="tweaks-label">Datos (respaldo)</div>
+        <div className="tweak-seg">
+          <button onClick={onExport} title="Descargar un JSON con todos tus datos">Exportar</button>
+          <button onClick={() => fileRef.current && fileRef.current.click()} title="Cargar un JSON de respaldo">Importar</button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            const f = e.target.files && e.target.files[0];
+            if (f) onImport(f);
+            e.target.value = "";
+          }}
+        />
+        <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 6, lineHeight: 1.4 }}>
+          Exporta un archivo <code>filamentos-backup.json</code> que podés guardar en GitHub o en otro equipo. Importar reemplaza los datos actuales.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== Add custom filament modal =====
+const FINISH_OPTIONS = [
+  ["",            "Ninguno (sólido)"],
+  ["matte",       "Mate"],
+  ["metallic",    "Metálico / Silk"],
+  ["sparkle",     "Galaxia (sparkle)"],
+  ["marble",      "Mármol"],
+  ["dual",        "Dual / Gradiente"],
+  ["translucent", "Translúcido"],
+  ["glow",        "Fosforescente"],
+  ["flex",        "Flexible"],
+];
+
+function AddFilamentModal({ existingFamilies, existingCodes, onAdd, onClose }) {
+  const [mode, setMode] = useState("code"); // "code" | "manual"
+  const [family, setFamily] = useState(existingFamilies[0]?.name || "PLA");
+  const [newFamily, setNewFamily] = useState("");
+  const [line, setLine] = useState("Personalizado");
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("#6A3FB0");
+  const [useColor2, setUseColor2] = useState(false);
+  const [color2, setColor2] = useState("#F1B824");
+  const [finish, setFinish] = useState("");
+  const [priceCLP, setPriceCLP] = useState(20000);
+  const [weight, setWeight] = useState("1kg");
+  const [tempNozzle, setTempNozzle] = useState("200-220°C");
+  const [tempBed, setTempBed] = useState("35-55°C");
+  const [code, setCode] = useState("");
+
+  const catalog = (typeof window !== "undefined" && window.BAMBU_CATALOG) || {};
+  const catalogMatch = code && /^\d{4,5}$/.test(code) ? catalog[code] : null;
+  const codeIsDuplicate = code && existingCodes.has(code);
+
+  // Auto-fill form from catalog when the code matches
+  useEffect(() => {
+    if (!catalogMatch) return;
+    setFamily(catalogMatch.family);
+    setLine(catalogMatch.line);
+    setName(catalogMatch.name);
+    setColor(catalogMatch.color);
+    setTempNozzle(catalogMatch.tempNozzle || "200-220°C");
+    setTempBed(catalogMatch.tempBed || "35-55°C");
+    setWeight(catalogMatch.weight || "1kg");
+    setFinish(catalogMatch.finish || "");
+    if (catalogMatch.color2) {
+      setUseColor2(true);
+      setColor2(catalogMatch.color2);
+    }
+  }, [code]); // eslint-disable-line
+
+  const familyValue = family === "__new__" ? newFamily.trim() : family;
+  const codeValid = !code || /^\d{4,5}$/.test(code);
+  const canSubmit = familyValue && name.trim() && /^#[0-9A-Fa-f]{6}$/.test(color) && codeValid && !codeIsDuplicate;
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    const item = {
+      id: code ? `bambu-${code}` : `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      family: familyValue,
+      line: line.trim() || "Personalizado",
+      name: name.trim(),
+      color: color.toUpperCase(),
+      priceCLP: parseInt(priceCLP) || 0,
+      tempNozzle: tempNozzle.trim() || "—",
+      tempBed: tempBed.trim() || "—",
+      weight: weight.trim() || "1kg",
+      custom: true,
+    };
+    if (code) item.code = code;
+    if (useColor2 && /^#[0-9A-Fa-f]{6}$/.test(color2)) item.color2 = color2.toUpperCase();
+    if (finish) item.finish = finish;
+    onAdd(item);
+    onClose();
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <div className="modal-head">
+          <div className="modal-title">Agregar filamento</div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
+            <Icon.X />
+          </button>
+        </div>
+
+        <div className="modal-tabs">
+          <button
+            type="button"
+            className={`modal-tab ${mode === "code" ? "modal-tab--active" : ""}`}
+            onClick={() => setMode("code")}
+          >
+            Por código Bambu
+          </button>
+          <button
+            type="button"
+            className={`modal-tab ${mode === "manual" ? "modal-tab--active" : ""}`}
+            onClick={() => { setMode("manual"); setCode(""); }}
+          >
+            Manual
+          </button>
+        </div>
+
+        <div className="modal-body">
+          {mode === "code" && (
+            <>
+              <div className="form-row">
+                <label className="form-label">Código Bambu (4-5 dígitos)</label>
+                <input
+                  className="form-input"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Ej: 10102"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                  autoFocus
+                  style={{ fontFamily: "var(--font-mono)", fontSize: 16, letterSpacing: "0.05em" }}
+                />
+                {code && codeIsDuplicate && (
+                  <div className="form-help form-help--warn">
+                    Este código ya está en tu catálogo.
+                  </div>
+                )}
+                {code && !codeIsDuplicate && catalogMatch && (
+                  <div className="form-help form-help--ok">
+                    ✓ Reconocido: <strong>{catalogMatch.family} {catalogMatch.line}</strong> — {catalogMatch.name}
+                  </div>
+                )}
+                {code && !codeIsDuplicate && !catalogMatch && codeValid && (
+                  <div className="form-help">
+                    Código desconocido. Completa los datos manualmente abajo.
+                  </div>
+                )}
+                {code && !codeValid && (
+                  <div className="form-help form-help--warn">
+                    El código debe tener 4 o 5 dígitos.
+                  </div>
+                )}
+              </div>
+              {!codeIsDuplicate && code && codeValid && (
+                <div className="preview-row">
+                  <div
+                    className="preview-swatch"
+                    style={{
+                      background: useColor2 && /^#[0-9A-Fa-f]{6}$/.test(color2)
+                        ? `linear-gradient(135deg, ${color} 0%, ${color} 48%, ${color2} 52%, ${color2} 100%)`
+                        : color,
+                    }}
+                  />
+                  <div className="preview-info">
+                    <div className="preview-name">{name || "Sin nombre"}</div>
+                    <div className="preview-meta">{familyValue} · {line}</div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="form-row">
+            <label className="form-label">Nombre</label>
+            <input
+              className="form-input"
+              type="text"
+              placeholder="Ej: Azul Marino Mate"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus={mode === "manual"}
+              required
+            />
+          </div>
+
+          <div className="form-row form-row--split">
+            <div className="form-row">
+              <label className="form-label">Familia</label>
+              <select
+                className="form-select"
+                value={family}
+                onChange={(e) => setFamily(e.target.value)}
+              >
+                {existingFamilies.map((f) => (
+                  <option key={f.name} value={f.name}>{f.name}</option>
+                ))}
+                <option value="__new__">+ Nueva familia…</option>
+              </select>
+              {family === "__new__" && (
+                <input
+                  className="form-input"
+                  type="text"
+                  placeholder="Nombre de la familia"
+                  value={newFamily}
+                  onChange={(e) => setNewFamily(e.target.value)}
+                  style={{ marginTop: 6 }}
+                  required
+                />
+              )}
+            </div>
+            <div className="form-row">
+              <label className="form-label">Línea</label>
+              <input
+                className="form-input"
+                type="text"
+                placeholder="Basic, Matte, Silk…"
+                value={line}
+                onChange={(e) => setLine(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <label className="form-label">Color principal</label>
+            <div className="form-color-row">
+              <input
+                type="color"
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+              />
+              <input
+                className="form-input"
+                type="text"
+                value={color}
+                onChange={(e) => setColor(e.target.value)}
+                maxLength="7"
+              />
+            </div>
+          </div>
+
+          <label className="form-toggle">
+            <input
+              type="checkbox"
+              checked={useColor2}
+              onChange={(e) => setUseColor2(e.target.checked)}
+            />
+            Agregar segundo color (para dual / mármol)
+          </label>
+
+          {useColor2 && (
+            <div className="form-row">
+              <label className="form-label">Color secundario</label>
+              <div className="form-color-row">
+                <input
+                  type="color"
+                  value={color2}
+                  onChange={(e) => setColor2(e.target.value)}
+                />
+                <input
+                  className="form-input"
+                  type="text"
+                  value={color2}
+                  onChange={(e) => setColor2(e.target.value)}
+                  maxLength="7"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="form-row">
+            <label className="form-label">Acabado</label>
+            <select
+              className="form-select"
+              value={finish}
+              onChange={(e) => setFinish(e.target.value)}
+            >
+              {FINISH_OPTIONS.map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-row form-row--split">
+            <div className="form-row">
+              <label className="form-label">Precio CLP</label>
+              <input
+                className="form-input"
+                type="number"
+                min="0"
+                value={priceCLP}
+                onChange={(e) => setPriceCLP(e.target.value)}
+              />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Peso</label>
+              <input
+                className="form-input"
+                type="text"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-row form-row--split">
+            <div className="form-row">
+              <label className="form-label">Temp. boquilla</label>
+              <input
+                className="form-input"
+                type="text"
+                value={tempNozzle}
+                onChange={(e) => setTempNozzle(e.target.value)}
+              />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Temp. cama</label>
+              <input
+                className="form-input"
+                type="text"
+                value={tempBed}
+                onChange={(e) => setTempBed(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-foot">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="btn btn-primary" disabled={!canSubmit}>
+            {code ? `Agregar #${code}` : "Agregar color"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ===== New spool modal =====
+function NewSpoolModal({ data, initialFilamentId, onCreate, onClose }) {
+  const [filamentId, setFilamentId] = useState(initialFilamentId || "");
+  const [initialG, setInitialG] = useState("1000");
+  const [label, setLabel] = useState("");
+  const [query, setQuery] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return data.slice(0, 40);
+    return data.filter((f) => `${f.family} ${f.line} ${f.name} ${f.code || ""}`.toLowerCase().includes(q)).slice(0, 60);
+  }, [data, query]);
+
+  const selected = filamentId ? data.find((f) => f.id === filamentId) : null;
+  const g = parseGrams(initialG);
+  const canSubmit = !!selected && isFinite(g) && g > 0;
+
+  useEffect(() => {
+    if (selected) setInitialG(String(weightToGrams(selected.weight)));
+  }, [filamentId]); // eslint-disable-line
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    onCreate({
+      id: `spool-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      filamentId: selected.id,
+      createdAt: new Date().toISOString(),
+      initialG: g,
+      label: label.trim(),
+      entries: [],
+    });
+    onClose();
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <div className="modal-head">
+          <div className="modal-title">Nuevo carrete</div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Icon.X /></button>
+        </div>
+        <div className="modal-body">
+          <div className="form-row">
+            <label className="form-label">Filamento</label>
+            {selected ? (
+              <div className="preview-row">
+                <div className="preview-swatch" style={{ background: selected.color2 ? `linear-gradient(135deg, ${selected.color} 0%, ${selected.color} 48%, ${selected.color2} 52%, ${selected.color2} 100%)` : selected.color }} />
+                <div className="preview-info">
+                  <div className="preview-name">{selected.name}</div>
+                  <div className="preview-meta">{selected.family} · {selected.line}{selected.code ? ` · #${selected.code}` : ""}</div>
+                </div>
+                <button type="button" className="link-btn" onClick={() => setFilamentId("")} style={{ marginLeft: "auto" }}>Cambiar</button>
+              </div>
+            ) : (
+              <>
+                <input className="form-input" type="text" autoFocus placeholder="Buscar por nombre, familia o código…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <div className="spool-picker">
+                  {filtered.map((f) => (
+                    <button type="button" key={f.id} className="spool-picker-item" onClick={() => setFilamentId(f.id)}>
+                      <span className="spool-picker-swatch" style={{ background: f.color2 ? `linear-gradient(135deg, ${f.color} 0%, ${f.color} 48%, ${f.color2} 52%, ${f.color2} 100%)` : f.color }} />
+                      <span className="spool-picker-text">
+                        <span className="spool-picker-name">{f.name}</span>
+                        <span className="spool-picker-meta">{f.family} · {f.line}{f.code ? ` · #${f.code}` : ""}</span>
+                      </span>
+                    </button>
+                  ))}
+                  {filtered.length === 0 && <div className="form-help">Sin resultados</div>}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="form-row form-row--split">
+            <div className="form-row">
+              <label className="form-label">Peso inicial (g)</label>
+              <input className="form-input" type="text" inputMode="decimal" value={initialG} onChange={(e) => setInitialG(e.target.value)} />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Etiqueta (opcional)</label>
+              <input className="form-input" type="text" placeholder="Ej: Carrete #2" value={label} onChange={(e) => setLabel(e.target.value)} />
+            </div>
+          </div>
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="btn btn-primary" disabled={!canSubmit}>Crear carrete</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ===== New print modal =====
+function NewPrintModal({ spools, data, initialSpoolId, onAddEntry, onClose }) {
+  const [spoolId, setSpoolId] = useState(initialSpoolId || "");
+  const [grams, setGrams] = useState("");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(todayISO());
+  const [query, setQuery] = useState("");
+
+  const activeSpools = useMemo(() => spools.filter((s) => !s.archived && !s.sealed), [spools]);
+  const filamentById = useMemo(() => new Map(data.map((f) => [f.id, f])), [data]);
+
+  const filteredSpools = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return activeSpools.slice(0, 30);
+    return activeSpools.filter((s) => {
+      const fil = filamentById.get(s.filamentId);
+      if (!fil) return false;
+      const hay = `${fil.family} ${fil.line} ${fil.name} ${fil.code || ""} ${s.label || ""}`.toLowerCase();
+      return hay.includes(q);
+    }).slice(0, 50);
+  }, [activeSpools, filamentById, query]);
+
+  const selectedSpool = spoolId ? activeSpools.find((s) => s.id === spoolId) : null;
+  const selectedFilament = selectedSpool ? filamentById.get(selectedSpool.filamentId) : null;
+
+  const gramsValue = parseGrams(grams);
+  const remaining = selectedSpool ? spoolRemaining(selectedSpool) : 0;
+  const usageTooHigh = usageExceedsRemaining(gramsValue, remaining);
+  const canSubmit = selectedSpool && canUseRemaining(gramsValue, remaining);
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    onAddEntry(selectedSpool.id, {
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: date || todayISO(),
+      grams: normalizeUsageForRemaining(gramsValue, remaining),
+      note: note.trim(),
+    });
+    onClose();
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <div className="modal-head">
+          <div className="modal-title">Registrar impresión</div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Icon.X /></button>
+        </div>
+        <div className="modal-body">
+          {activeSpools.length === 0 ? (
+            <div className="empty" style={{ padding: "20px 0" }}>
+              <div className="empty-title">No tienes carretes activos o abiertos</div>
+              <div>Primero debes registrar y abrir (desellar) un carrete en la pestaña de Carretes.</div>
+            </div>
+          ) : (
+            <>
+              <div className="form-row">
+                <label className="form-label">Carrete de filamento</label>
+                {selectedSpool && selectedFilament ? (
+                  <div className="preview-row">
+                    <div className="preview-swatch" style={{ background: selectedFilament.color2 ? `linear-gradient(135deg, ${selectedFilament.color} 0%, ${selectedFilament.color} 48%, ${selectedFilament.color2} 52%, ${selectedFilament.color2} 100%)` : selectedFilament.color }} />
+                    <div className="preview-info" style={{ flex: 1, minWidth: 0 }}>
+                      <div className="preview-name" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        {selectedFilament.name}
+                        {selectedSpool.label && <span className="spool-card-label" style={{ opacity: 0.7 }}>({selectedSpool.label})</span>}
+                      </div>
+                      <div className="preview-meta">
+                        {selectedFilament.family} · {selectedFilament.line}{selectedFilament.code ? ` · #${selectedFilament.code}` : ""} · {selectedSpool.amsSlot ? `Slot ${selectedSpool.amsSlot}` : "Manual"}
+                      </div>
+                      <div className="preview-meta" style={{ fontWeight: 600, color: "var(--accent)", marginTop: "4px" }}>
+                        Disponible: {formatG(remaining)}
+                      </div>
+                    </div>
+                    <button type="button" className="link-btn" onClick={() => setSpoolId("")} style={{ marginLeft: "auto" }}>Cambiar</button>
+                  </div>
+                ) : (
+                  <>
+                    <input className="form-input" type="text" autoFocus placeholder="Buscar carrete por nombre, tipo, etiqueta o slot AMS…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                    <div className="spool-picker">
+                      {filteredSpools.map((s) => {
+                        const fil = filamentById.get(s.filamentId);
+                        if (!fil) return null;
+                        const rem = spoolRemaining(s);
+                        return (
+                          <button type="button" key={s.id} className="spool-picker-item" onClick={() => setSpoolId(s.id)}>
+                            <span className="spool-picker-swatch" style={{ background: fil.color2 ? `linear-gradient(135deg, ${fil.color} 0%, ${fil.color} 48%, ${fil.color2} 52%, ${fil.color2} 100%)` : fil.color }} />
+                            <span className="spool-picker-text" style={{ flex: 1, minWidth: 0 }}>
+                              <span className="spool-picker-name" style={{ display: "flex", gap: "6px", alignItems: "center", justifyContent: "space-between" }}>
+                                <span style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                                  {fil.name}
+                                  {s.label && <span className="spool-card-label" style={{ fontWeight: 400, opacity: 0.7 }}>({s.label})</span>}
+                                </span>
+                                {s.amsSlot && <span className="chip" style={{ fontSize: "9px", padding: "1px 4px", margin: 0, height: "auto", background: "var(--accent-soft)", color: "var(--accent-fg)" }}>{s.amsSlot}</span>}
+                              </span>
+                              <span className="spool-picker-meta">{fil.family} · {fil.line} · <strong>{formatG(rem)} restantes</strong></span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {filteredSpools.length === 0 && <div className="form-help" style={{ padding: "10px", textAlign: "center" }}>Sin resultados</div>}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {selectedSpool && (
+                <>
+                  <div className="form-row form-row--split">
+                    <div className="form-row">
+                      <label className="form-label">Gramos usados</label>
+                      <input className="form-input" type="text" inputMode="decimal" placeholder="Ej: 45" value={grams} onChange={(e) => setGrams(e.target.value)} title={`Máximo disponible: ${formatG(remaining)}`} required />
+                    </div>
+                    <div className="form-row">
+                      <label className="form-label">Fecha de impresión</label>
+                      <input className="form-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+                    </div>
+                  </div>
+
+                  <div className="form-row">
+                    <label className="form-label">Proyecto / Nota (opcional)</label>
+                    <input className="form-input" type="text" placeholder="Ej: Flexi Rex, Soporte de pared..." value={note} onChange={(e) => setNote(e.target.value)} />
+                  </div>
+
+                  {usageTooHigh && (
+                    <div className="form-help form-help--warn" style={{ marginTop: "4px" }}>
+                      No puedes registrar más de {formatG(remaining)} restantes.
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="btn btn-primary" disabled={!canSubmit}>Registrar impresión</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ===== Spool card =====
+const AMS_SLOTS = ["A1", "A2", "A3", "A4"];
+
+const SPOOL_ENTRIES_COLLAPSED_KEY = "filamentos_spool_entries_collapsed_v1";
+
+function SpoolCard({ spool, filament, onAddEntry, onRemoveEntry, onDelete, onSetAmsSlot, onSetSealed, onSetArchived, dragHandleProps }) {
+  const [grams, setGrams] = useState("");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(todayISO());
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      const raw = localStorage.getItem(SPOOL_ENTRIES_COLLAPSED_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      return spool.id in map ? !!map[spool.id] : true;
+    } catch (e) { return true; }
+  });
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SPOOL_ENTRIES_COLLAPSED_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      map[spool.id] = !!collapsed;
+      localStorage.setItem(SPOOL_ENTRIES_COLLAPSED_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }, [collapsed, spool.id]);
+
+  const used = spoolUsed(spool);
+  const remaining = spoolRemaining(spool);
+  const pctUsed = spool.initialG > 0 ? Math.min(100, (used / spool.initialG) * 100) : 0;
+  const pctRem = 100 - pctUsed;
+  const gramsValue = parseGrams(grams);
+  const usageTooHigh = usageExceedsRemaining(gramsValue, remaining);
+  const canAddUsage = canUseRemaining(gramsValue, remaining);
+
+  const add = (e) => {
+    e.preventDefault();
+    if (!canAddUsage) return;
+    onAddEntry(spool.id, {
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: date || todayISO(),
+      grams: normalizeUsageForRemaining(gramsValue, remaining),
+      note: note.trim(),
+    });
+    setGrams("");
+    setNote("");
+  };
+
+  const color = filament?.color || "#888";
+  const color2 = filament?.color2;
+  const swatchBg = color2 ? `linear-gradient(135deg, ${color} 0%, ${color} 48%, ${color2} 52%, ${color2} 100%)` : color;
+  const sealed = !!spool.sealed;
+  const archived = !!spool.archived;
+
+  return (
+    <div className={`spool-card${sealed ? " spool-card--sealed" : ""}${archived ? " spool-card--archived" : ""}`}>
+      <div className="spool-card-head">
+        {dragHandleProps && (
+          <span
+            className="spool-drag-handle"
+            title="Arrastrar para reordenar"
+            aria-label="Arrastrar para reordenar"
+            {...dragHandleProps}
+          >
+            <Icon.Grip />
+          </span>
+        )}
+        <div className={`spool-card-swatch${sealed ? " spool-card-swatch--sealed" : ""}`} style={{ background: swatchBg }}>
+          {sealed && (
+            <span className="spool-seal-sticker" title="Carrete sellado">
+              <Icon.Lock />
+            </span>
+          )}
+        </div>
+        <div className="spool-card-title">
+          <div className="spool-card-name">
+            {filament ? filament.name : "Filamento eliminado"}
+            {spool.label && <span className="spool-card-label"> · {spool.label}</span>}
+            {sealed && <span className="spool-sealed-badge" title="Carrete sin abrir"><Icon.Lock /> SELLADO</span>}
+            {archived && <span className="spool-archived-badge" title="Carrete archivado"><Icon.Archive /> ARCHIVADO</span>}
+          </div>
+          <div className="spool-card-meta">
+            {filament ? `${filament.family} · ${filament.line}${filament.code ? ` · #${filament.code}` : ""}` : ""}
+          </div>
+        </div>
+        {onSetSealed && !archived && (
+          <button
+            type="button"
+            className={`spool-sealed-btn${sealed ? " spool-sealed-btn--on" : ""}`}
+            onClick={() => onSetSealed(spool.id, !sealed)}
+            title={sealed ? "Marcar como abierto" : "Marcar como sellado (sin abrir)"}
+            aria-pressed={sealed}
+          >
+            {sealed ? <Icon.Lock /> : <Icon.Unlock />}
+            <span>{sealed ? "Sellado" : "Sellar"}</span>
+          </button>
+        )}
+        {onSetAmsSlot && !archived && (
+          <select
+            className={`spool-ams-select${spool.amsSlot ? " spool-ams-select--active" : ""}`}
+            value={spool.amsSlot || ""}
+            onChange={(e) => onSetAmsSlot(spool.id, e.target.value)}
+            title={sealed ? "Carrete sellado — abrelo para asignar slot" : "Slot en AMS"}
+            disabled={sealed}
+          >
+            <option value="">AMS —</option>
+            {AMS_SLOTS.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        )}
+        {onSetArchived && (
+          <button
+            type="button"
+            className={`spool-archive-btn${archived ? " spool-archive-btn--on" : ""}`}
+            onClick={() => onSetArchived(spool.id, !archived)}
+            title={archived ? "Desarchivar carrete" : "Archivar carrete"}
+            aria-pressed={archived}
+          >
+            {archived ? <Icon.Unarchive /> : <Icon.Archive />}
+            <span>{archived ? "Desarchivar" : "Archivar"}</span>
+          </button>
+        )}
+        <button className="icon-btn" onClick={() => onDelete(spool.id)} title="Eliminar carrete"><Icon.Trash /></button>
+      </div>
+
+      <div className="spool-progress">
+        <div className="spool-progress-bar">
+          <div className="spool-progress-fill" style={{ width: `${pctRem}%` }} />
+        </div>
+        <div className="spool-progress-stats">
+          <div><span className="spool-stat-label">Restante</span><span className="spool-stat-value">{formatG(remaining)}</span></div>
+          <div><span className="spool-stat-label">Usado</span><span className="spool-stat-value">{formatG(used)}</span></div>
+          <div><span className="spool-stat-label">Inicial</span><span className="spool-stat-value">{formatG(spool.initialG)}</span></div>
+          <div><span className="spool-stat-label">%</span><span className="spool-stat-value">{pctRem.toFixed(1)}%</span></div>
+        </div>
+      </div>
+
+      {archived ? (
+        <div className="spool-sealed-note">
+          <Icon.Archive /> Carrete archivado — desarchivalo para registrar uso.
+        </div>
+      ) : sealed ? (
+        <div className="spool-sealed-note">
+          <Icon.Lock /> Carrete sellado — desellalo para registrar uso.
+        </div>
+      ) : (
+        <form className="spool-add" onSubmit={add}>
+          <input type="text" inputMode="decimal" className="form-input" placeholder="Gramos usados" value={grams} onChange={(e) => setGrams(e.target.value)} title={`Máximo disponible: ${formatG(remaining)}`} />
+          <input type="text" className="form-input" placeholder="Nota / proyecto (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input type="date" className="form-input spool-add-date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <button type="submit" className="btn btn-primary" disabled={!canAddUsage} title={usageTooHigh ? `Máximo disponible: ${formatG(remaining)}` : ""}>
+            <Icon.Minus /> Registrar
+          </button>
+          {usageTooHigh && (
+            <div className="form-help form-help--warn spool-add-warning">
+              No puedes registrar más de {formatG(remaining)} restantes.
+            </div>
+          )}
+        </form>
+      )}
+
+      {spool.entries && spool.entries.length > 0 && (
+        <div className={`spool-entries${collapsed ? " spool-entries--collapsed" : ""}`}>
+          <button
+            type="button"
+            className="spool-entries-toggle"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Mostrar registros" : "Ocultar registros"}
+          >
+            <span className={`spool-entries-caret${collapsed ? "" : " spool-entries-caret--open"}`}>▸</span>
+            <span>Registros ({spool.entries.length})</span>
+          </button>
+          {!collapsed && spool.entries.slice().reverse().map((e) => {
+            const pricePerG = filament && filament.priceCLP ? filament.priceCLP / 1000 : 0;
+            const entryCost = pricePerG * (e.grams || 0);
+            return (
+              <div key={e.id} className="spool-entry">
+                <span className="spool-entry-date">{e.date}</span>
+                <span className="spool-entry-grams">-{formatG(e.grams)}</span>
+                <span className="spool-entry-cost" title="Costo del filamento usado">{pricePerG > 0 ? formatCLP(entryCost) : "—"}</span>
+                <span className="spool-entry-note">{e.note || "—"}</span>
+                <button className="icon-btn" onClick={() => onRemoveEntry(spool.id, e.id)} title="Eliminar uso"><Icon.X /></button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===== Spools view =====
+const SPOOL_SORT_KEY = "filamentos_spool_sort_v1";
+const SPOOL_ORDER_KEY = "filamentos_spool_order_v1";
+const SPOOL_SORT_OPTIONS = [
+  { value: "manual", label: "Manual (arrastrar)" },
+  { value: "createdDesc", label: "Fecha agregado (más reciente)" },
+  { value: "createdAsc",  label: "Fecha agregado (más antiguo)" },
+  { value: "remainingDesc", label: "Restante (mayor)" },
+  { value: "remainingAsc",  label: "Restante (menor)" },
+  { value: "usedDesc", label: "Usado (mayor)" },
+  { value: "usedAsc",  label: "Usado (menor)" },
+  { value: "initialDesc", label: "Inicial (mayor)" },
+  { value: "initialAsc",  label: "Inicial (menor)" },
+  { value: "nameAsc",  label: "Filamento (A→Z)" },
+  { value: "nameDesc", label: "Filamento (Z→A)" },
+];
+
+const AMS_FILTER_KEY = "filamentos_spool_ams_filter_v1";
+const ARCHIVE_FILTER_KEY = "filamentos_spool_archive_filter_v1";
+
+function SpoolsView({ spools, data, onAddEntry, onRemoveEntry, onDelete, onSetAmsSlot, onSetSealed, onSetArchived, onNew }) {
+  const filamentById = useMemo(() => {
+    const m = new Map();
+    for (const f of data) m.set(f.id, f);
+    return m;
+  }, [data]);
+
+  const [sortBy, setSortBy] = useState(() => {
+    try { return localStorage.getItem(SPOOL_SORT_KEY) || "createdDesc"; } catch (e) { return "createdDesc"; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(SPOOL_SORT_KEY, sortBy); } catch (e) {}
+  }, [sortBy]);
+
+  const [manualOrder, setManualOrder] = useState(() => {
+    try { const raw = localStorage.getItem(SPOOL_ORDER_KEY); return raw ? JSON.parse(raw) : []; } catch (e) { return []; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(SPOOL_ORDER_KEY, JSON.stringify(manualOrder)); } catch (e) {}
+  }, [manualOrder]);
+
+  const [dragId, setDragId] = useState(null);
+  const [dragOverId, setDragOverId] = useState(null);
+
+  const [amsFilter, setAmsFilter] = useState(() => {
+    try { return localStorage.getItem(AMS_FILTER_KEY) || "all"; } catch (e) { return "all"; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(AMS_FILTER_KEY, amsFilter); } catch (e) {}
+  }, [amsFilter]);
+
+  const [archiveFilter, setArchiveFilter] = useState(() => {
+    try { return localStorage.getItem(ARCHIVE_FILTER_KEY) || "active"; } catch (e) { return "active"; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(ARCHIVE_FILTER_KEY, archiveFilter); } catch (e) {}
+  }, [archiveFilter]);
+
+  const archivedCount = useMemo(() => spools.filter((s) => s.archived).length, [spools]);
+  const activeSpools = useMemo(() => spools.filter((s) => !s.archived), [spools]);
+
+  const amsBySlot = useMemo(() => {
+    const m = new Map();
+    for (const sp of activeSpools) if (sp.amsSlot) m.set(sp.amsSlot, sp);
+    return m;
+  }, [activeSpools]);
+  const amsCount = amsBySlot.size;
+
+  const totals = useMemo(() => {
+    let initial = 0, used = 0, remaining = 0;
+    for (const sp of activeSpools) {
+      initial += sp.initialG || 0;
+      used += spoolUsed(sp);
+      remaining += spoolRemaining(sp);
+    }
+    return { initial, used, remaining };
+  }, [activeSpools]);
+
+  const sorted = useMemo(() => {
+    const arr = spools.slice();
+    const nameOf = (sp) => (filamentById.get(sp.filamentId)?.name || "").toLowerCase();
+    const cmpNum = (a, b) => (a || 0) - (b || 0);
+    const cmpStr = (a, b) => a.localeCompare(b);
+    switch (sortBy) {
+      case "manual": {
+        const idx = new Map(manualOrder.map((id, i) => [id, i]));
+        arr.sort((a, b) => {
+          const ai = idx.has(a.id) ? idx.get(a.id) : Number.MAX_SAFE_INTEGER;
+          const bi = idx.has(b.id) ? idx.get(b.id) : Number.MAX_SAFE_INTEGER;
+          if (ai !== bi) return ai - bi;
+          return (b.createdAt || "").localeCompare(a.createdAt || "");
+        });
+        break;
+      }
+      case "createdAsc":    arr.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || "")); break;
+      case "remainingDesc": arr.sort((a, b) => cmpNum(spoolRemaining(b), spoolRemaining(a))); break;
+      case "remainingAsc":  arr.sort((a, b) => cmpNum(spoolRemaining(a), spoolRemaining(b))); break;
+      case "usedDesc":      arr.sort((a, b) => cmpNum(spoolUsed(b), spoolUsed(a))); break;
+      case "usedAsc":       arr.sort((a, b) => cmpNum(spoolUsed(a), spoolUsed(b))); break;
+      case "initialDesc":   arr.sort((a, b) => cmpNum(b.initialG, a.initialG)); break;
+      case "initialAsc":    arr.sort((a, b) => cmpNum(a.initialG, b.initialG)); break;
+      case "nameAsc":       arr.sort((a, b) => cmpStr(nameOf(a), nameOf(b))); break;
+      case "nameDesc":      arr.sort((a, b) => cmpStr(nameOf(b), nameOf(a))); break;
+      case "createdDesc":
+      default:              arr.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")); break;
+    }
+    return arr;
+  }, [spools, sortBy, filamentById, manualOrder]);
+
+  const visible = useMemo(() => {
+    let arr = sorted;
+    if (archiveFilter === "active") arr = arr.filter((s) => !s.archived);
+    else if (archiveFilter === "archived") arr = arr.filter((s) => !!s.archived);
+    if (amsFilter === "all") return arr;
+    if (amsFilter === "ams") return arr.filter((s) => !!s.amsSlot);
+    return arr.filter((s) => s.amsSlot === amsFilter);
+  }, [sorted, amsFilter, archiveFilter]);
+
+  const reorder = useCallback((fromId, toId) => {
+    if (!fromId || !toId || fromId === toId) return;
+    const ids = sorted.map((s) => s.id);
+    const fi = ids.indexOf(fromId);
+    const ti = ids.indexOf(toId);
+    if (fi < 0 || ti < 0) return;
+    const next = ids.slice();
+    const [m] = next.splice(fi, 1);
+    next.splice(ti, 0, m);
+    setManualOrder(next);
+  }, [sorted]);
+
+  return (
+    <>
+      <div className="spool-totals">
+        <div className="spool-total"><div className="spool-total-label">Carretes</div><div className="spool-total-value">{activeSpools.length}</div></div>
+        <div className="spool-total"><div className="spool-total-label">Restante total</div><div className="spool-total-value">{formatG(totals.remaining)}</div></div>
+        <div className="spool-total"><div className="spool-total-label">Usado total</div><div className="spool-total-value">{formatG(totals.used)}</div></div>
+        <div className="spool-total"><div className="spool-total-label">Inicial total</div><div className="spool-total-value">{formatG(totals.initial)}</div></div>
+      </div>
+
+      {sorted.length === 0 ? (
+        <div className="empty">
+          <div className="empty-title">Aún no tienes carretes registrados</div>
+          <div>Crea uno para empezar a llevar el gasto de gramos por impresión.</div>
+          <div style={{ marginTop: 14 }}>
+            <button className="btn btn-primary" onClick={onNew}><Icon.Plus /> Nuevo carrete</button>
+          </div>
+        </div>
+      ) : (
+        <div className="spool-list">
+          <div className="spool-ams-row">
+            <span className="spool-ams-label">Estado</span>
+            <button
+              type="button"
+              className={`chip${archiveFilter === "active" ? " chip--active" : ""}`}
+              onClick={() => setArchiveFilter("active")}
+            >Activos ({activeSpools.length})</button>
+            <button
+              type="button"
+              className={`chip${archiveFilter === "archived" ? " chip--active" : ""}`}
+              onClick={() => setArchiveFilter("archived")}
+              disabled={archivedCount === 0}
+              title={archivedCount === 0 ? "No hay carretes archivados" : ""}
+            ><Icon.Archive /> Archivados ({archivedCount})</button>
+            <button
+              type="button"
+              className={`chip${archiveFilter === "all" ? " chip--active" : ""}`}
+              onClick={() => setArchiveFilter("all")}
+            >Todos ({spools.length})</button>
+          </div>
+          <div className="spool-ams-row">
+            <span className="spool-ams-label">AMS</span>
+            <button
+              type="button"
+              className={`chip${amsFilter === "all" ? " chip--active" : ""}`}
+              onClick={() => setAmsFilter("all")}
+            >Todos</button>
+            <button
+              type="button"
+              className={`chip${amsFilter === "ams" ? " chip--active" : ""}`}
+              onClick={() => setAmsFilter("ams")}
+              disabled={amsCount === 0}
+              title={amsCount === 0 ? "No hay carretes asignados al AMS" : ""}
+            >Solo AMS ({amsCount})</button>
+            {AMS_SLOTS.map((slot) => {
+              const sp = amsBySlot.get(slot);
+              const fil = sp ? filamentById.get(sp.filamentId) : null;
+              const swatch = fil
+                ? (fil.color2
+                    ? `linear-gradient(135deg, ${fil.color} 0%, ${fil.color} 48%, ${fil.color2} 52%, ${fil.color2} 100%)`
+                    : fil.color)
+                : "transparent";
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  className={`chip spool-ams-chip${amsFilter === slot ? " chip--active" : ""}${!sp ? " spool-ams-chip--empty" : ""}`}
+                  onClick={() => sp && setAmsFilter(slot)}
+                  disabled={!sp}
+                  title={sp && fil ? `${slot}: ${fil.name}` : `${slot}: vacío`}
+                >
+                  <span className="spool-ams-chip-dot" style={{ background: swatch }} />
+                  {slot}
+                </button>
+              );
+            })}
+          </div>
+          <div className="spool-sort-row">
+            <label className="spool-sort-label" htmlFor="spool-sort">Ordenar por</label>
+            <select
+              id="spool-sort"
+              className="form-select spool-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
+              {SPOOL_SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+          {visible.length === 0 ? (
+            <div className="empty">
+              <div className="empty-title">Sin carretes para este filtro</div>
+              <div>Asigna un slot AMS desde la tarjeta del carrete o cambia el filtro.</div>
+            </div>
+          ) : visible.map((sp) => {
+            const isManual = sortBy === "manual";
+            const wrapClass = "spool-card-wrap"
+              + (dragId === sp.id ? " is-dragging" : "")
+              + (dragOverId === sp.id && dragId && dragId !== sp.id ? " is-drop-target" : "");
+            const dragHandleProps = isManual ? {
+              draggable: true,
+              onDragStart: (e) => {
+                e.stopPropagation();
+                e.dataTransfer.effectAllowed = "move";
+                try { e.dataTransfer.setData("text/plain", sp.id); } catch (err) {}
+                setDragId(sp.id);
+              },
+              onDragEnd: () => { setDragId(null); setDragOverId(null); },
+            } : null;
+            const wrapProps = isManual ? {
+              onDragOver: (e) => {
+                if (!dragId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dragOverId !== sp.id) setDragOverId(sp.id);
+              },
+              onDragLeave: (e) => {
+                if (dragOverId === sp.id) setDragOverId(null);
+              },
+              onDrop: (e) => {
+                e.preventDefault();
+                const fromId = dragId || (e.dataTransfer && e.dataTransfer.getData("text/plain"));
+                reorder(fromId, sp.id);
+                setDragId(null);
+                setDragOverId(null);
+              },
+            } : {};
+            return (
+              <div key={sp.id} className={wrapClass} {...wrapProps}>
+                <SpoolCard
+                  spool={sp}
+                  filament={filamentById.get(sp.filamentId)}
+                  onAddEntry={onAddEntry}
+                  onRemoveEntry={onRemoveEntry}
+                  onDelete={onDelete}
+                  onSetAmsSlot={onSetAmsSlot}
+                  onSetSealed={onSetSealed}
+                  onSetArchived={onSetArchived}
+                  dragHandleProps={dragHandleProps}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ===== Calculator view =====
+const CALC_DEFAULTS = {
+  filamentId: "",
+  filamentPricePerKg: 16990,
+  grams: 50,
+  printHours: 2,
+  printMinutes: 30,
+  printerWatts: 150,
+  kwhCost: 150,
+  failureRatePct: 5,
+  wearPerHour: 200,
+  laborHours: 0,
+  laborMinutes: 15,
+  laborRate: 8000,
+  postProcessing: 0,
+  packaging: 500,
+  marginPct: 60,
+  marginMode: "markup", // "markup" = recargo sobre costo, "margin" = margen sobre precio
+  ivaPct: 19,
+  includeIva: false,
+};
+
+function CalculatorView({ calc, setCalc, data, inventory, ownedIds }) {
+  const set = (k, v) => setCalc((c) => ({ ...c, [k]: v }));
+  const num = (v, fallback = 0) => {
+    const n = parseFloat(v);
+    return isNaN(n) ? fallback : n;
+  };
+
+  const ownedFilaments = useMemo(
+    () => data.filter((f) => ownedIds.has(f.id)),
+    [data, ownedIds]
+  );
+
+  const selectedFilament = calc.filamentId ? data.find((f) => f.id === calc.filamentId) : null;
+
+  useEffect(() => {
+    if (selectedFilament) {
+      const inv = inventory[selectedFilament.id];
+      const price = inv?.customPrice != null ? inv.customPrice : selectedFilament.priceCLP;
+      if (price && price !== calc.filamentPricePerKg) {
+        setCalc((c) => ({ ...c, filamentPricePerKg: price }));
+      }
+    }
+  }, [calc.filamentId]);
+
+  const grams = num(calc.grams);
+  const pricePerKg = num(calc.filamentPricePerKg);
+  const printHoursTotal = num(calc.printHours) + num(calc.printMinutes) / 60;
+  const printerWatts = num(calc.printerWatts);
+  const kwhCost = num(calc.kwhCost);
+  const failurePct = num(calc.failureRatePct);
+  const wearPerHour = num(calc.wearPerHour);
+  const laborHoursTotal = num(calc.laborHours) + num(calc.laborMinutes) / 60;
+  const laborRate = num(calc.laborRate);
+  const postProcessing = num(calc.postProcessing);
+  const packaging = num(calc.packaging);
+  const marginPct = num(calc.marginPct);
+  const ivaPct = num(calc.ivaPct);
+
+  const filamentCost = (grams / 1000) * pricePerKg;
+  const electricityCost = (printerWatts / 1000) * printHoursTotal * kwhCost;
+  const wearCost = printHoursTotal * wearPerHour;
+  const laborCost = laborHoursTotal * laborRate;
+
+  const baseCost = filamentCost + electricityCost + wearCost + laborCost + postProcessing + packaging;
+  const failureAdjusted = baseCost * (1 + failurePct / 100);
+  const totalCost = failureAdjusted;
+
+  const m = marginPct / 100;
+  const marginMode = calc.marginMode === "margin" ? "margin" : "markup";
+  const marginInvalid = marginMode === "margin" && m >= 1;
+  let priceBeforeIva;
+  if (marginInvalid) {
+    priceBeforeIva = NaN;
+  } else if (marginMode === "margin") {
+    priceBeforeIva = totalCost / (1 - m);
+  } else {
+    priceBeforeIva = totalCost * (1 + m);
+  }
+  const finalPrice = calc.includeIva ? priceBeforeIva * (1 + ivaPct / 100) : priceBeforeIva;
+  const profit = priceBeforeIva - totalCost;
+  const effectiveMarginPct = Number.isFinite(priceBeforeIva) && priceBeforeIva > 0 ? (profit / priceBeforeIva) * 100 : 0;
+  const effectiveMarkupPct = Number.isFinite(profit) && totalCost > 0 ? (profit / totalCost) * 100 : 0;
+
+  const rows = [
+    { label: "Filamento", value: filamentCost, hint: `${grams} g × ${formatCLP(pricePerKg / 1000)}/g` },
+    { label: "Electricidad", value: electricityCost, hint: `${printerWatts} W × ${printHoursTotal.toFixed(2)} h × ${formatCLP(kwhCost)}/kWh` },
+    { label: "Desgaste / mantenimiento", value: wearCost, hint: `${printHoursTotal.toFixed(2)} h × ${formatCLP(wearPerHour)}/h` },
+    { label: "Diseño / mano de obra", value: laborCost, hint: `${laborHoursTotal.toFixed(2)} h × ${formatCLP(laborRate)}/h` },
+    { label: "Post-procesado", value: postProcessing },
+    { label: "Embalaje", value: packaging },
+  ];
+
+  return (
+    <div className="calc">
+      <div className="calc-grid">
+        <section className="calc-card">
+          <h3 className="calc-section-title">Filamento</h3>
+
+          <div className="form-row">
+            <label className="form-label">Filamento usado</label>
+            <select
+              className="form-select"
+              value={calc.filamentId}
+              onChange={(e) => set("filamentId", e.target.value)}
+            >
+              <option value="">— Precio manual —</option>
+              {ownedFilaments.length > 0 && (
+                <optgroup label="Los que tengo">
+                  {ownedFilaments.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.family} {f.line} · {f.name}{f.code ? ` (#${f.code})` : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Todo el catálogo">
+                {data.filter((f) => !ownedFilaments.includes(f)).map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.family} {f.line} · {f.name}{f.code ? ` (#${f.code})` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            {selectedFilament && (
+              <div className="calc-preview">
+                <div
+                  className="preview-swatch"
+                  style={{
+                    background: selectedFilament.color2
+                      ? `linear-gradient(135deg, ${selectedFilament.color} 0%, ${selectedFilament.color} 48%, ${selectedFilament.color2} 52%, ${selectedFilament.color2} 100%)`
+                      : selectedFilament.color,
+                  }}
+                />
+                <div className="preview-info">
+                  <div className="preview-name">{selectedFilament.name}</div>
+                  <div className="preview-meta">{selectedFilament.family} · {selectedFilament.line}</div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="form-row--split">
+            <div className="form-row">
+              <label className="form-label">Precio por kg (CLP)</label>
+              <input type="number" className="form-input" value={calc.filamentPricePerKg}
+                onChange={(e) => set("filamentPricePerKg", e.target.value)} />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Gramos usados</label>
+              <input type="number" className="form-input" value={calc.grams}
+                onChange={(e) => set("grams", e.target.value)} />
+            </div>
+          </div>
+        </section>
+
+        <section className="calc-card">
+          <h3 className="calc-section-title">Tiempo de impresión</h3>
+          <div className="form-row--split">
+            <div className="form-row">
+              <label className="form-label">Horas</label>
+              <input type="number" className="form-input" value={calc.printHours}
+                onChange={(e) => set("printHours", e.target.value)} />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Minutos</label>
+              <input type="number" className="form-input" value={calc.printMinutes}
+                onChange={(e) => set("printMinutes", e.target.value)} />
+            </div>
+          </div>
+          <div className="form-row--split">
+            <div className="form-row">
+              <label className="form-label">Potencia impresora (W)</label>
+              <input type="number" className="form-input" value={calc.printerWatts}
+                onChange={(e) => set("printerWatts", e.target.value)} />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Costo kWh (CLP)</label>
+              <input type="number" className="form-input" value={calc.kwhCost}
+                onChange={(e) => set("kwhCost", e.target.value)} />
+            </div>
+          </div>
+          <div className="form-row--split">
+            <div className="form-row">
+              <label className="form-label">Desgaste / hora (CLP)</label>
+              <input type="number" className="form-input" value={calc.wearPerHour}
+                onChange={(e) => set("wearPerHour", e.target.value)} />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Tasa de falla (%)</label>
+              <input type="number" className="form-input" value={calc.failureRatePct}
+                onChange={(e) => set("failureRatePct", e.target.value)} />
+            </div>
+          </div>
+        </section>
+
+        <section className="calc-card">
+          <h3 className="calc-section-title">Mano de obra y extras</h3>
+          <div className="form-row--split">
+            <div className="form-row">
+              <label className="form-label">Horas diseño/trabajo</label>
+              <input type="number" className="form-input" value={calc.laborHours}
+                onChange={(e) => set("laborHours", e.target.value)} />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Minutos</label>
+              <input type="number" className="form-input" value={calc.laborMinutes}
+                onChange={(e) => set("laborMinutes", e.target.value)} />
+            </div>
+          </div>
+          <div className="form-row">
+            <label className="form-label">Tarifa por hora (CLP)</label>
+            <input type="number" className="form-input" value={calc.laborRate}
+              onChange={(e) => set("laborRate", e.target.value)} />
+          </div>
+          <div className="form-row--split">
+            <div className="form-row">
+              <label className="form-label">Post-procesado (CLP)</label>
+              <input type="number" className="form-input" value={calc.postProcessing}
+                onChange={(e) => set("postProcessing", e.target.value)} />
+            </div>
+            <div className="form-row">
+              <label className="form-label">Embalaje (CLP)</label>
+              <input type="number" className="form-input" value={calc.packaging}
+                onChange={(e) => set("packaging", e.target.value)} />
+            </div>
+          </div>
+        </section>
+
+        <section className="calc-card">
+          <h3 className="calc-section-title">Margen y precio</h3>
+          <div className="form-row">
+            <label className="form-label">Modo de cálculo</label>
+            <div className="pill-group" role="radiogroup">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={marginMode === "markup"}
+                className={`pill ${marginMode === "markup" ? "pill--active" : ""}`}
+                onClick={() => set("marginMode", "markup")}
+                title="precio = costo × (1 + recargo)"
+              >Recargo sobre costo</button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={marginMode === "margin"}
+                className={`pill ${marginMode === "margin" ? "pill--active" : ""}`}
+                onClick={() => set("marginMode", "margin")}
+                title="precio = costo ÷ (1 − margen)"
+              >Margen sobre precio</button>
+            </div>
+          </div>
+          <div className="form-row">
+            <label className="form-label">
+              {marginMode === "margin" ? "Margen sobre precio (%)" : "Recargo sobre costo (%)"}
+              <span className="field-hint">
+                {marginInvalid
+                  ? "Debe ser menor a 100%"
+                  : marginMode === "margin"
+                  ? `Equivale a ${effectiveMarkupPct.toFixed(1)}% de recargo`
+                  : `Equivale a ${effectiveMarginPct.toFixed(1)}% de margen`}
+              </span>
+            </label>
+            <input type="number" className="form-input" value={calc.marginPct} min="0" max={marginMode === "margin" ? "99.9" : undefined}
+              onChange={(e) => set("marginPct", e.target.value)} />
+            {marginInvalid && (
+              <div className="form-help form-help--warn">
+                En modo margen sobre precio, el porcentaje debe ser menor a 100.
+              </div>
+            )}
+          </div>
+          <div className="form-row--split">
+            <div className="form-row">
+              <label className="form-label">IVA (%)</label>
+              <input type="number" className="form-input" value={calc.ivaPct}
+                onChange={(e) => set("ivaPct", e.target.value)} />
+            </div>
+            <label className="form-toggle" style={{ alignSelf: "end" }}>
+              <input type="checkbox" checked={calc.includeIva}
+                onChange={(e) => set("includeIva", e.target.checked)} />
+              Incluir IVA en precio final
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <section className="calc-result">
+        <div className="calc-result-head">
+          <div>
+            <div className="calc-result-label">Precio sugerido de venta</div>
+            <div className="calc-result-price">{formatCLP(finalPrice)}</div>
+            {calc.includeIva && (
+              <div className="calc-result-sub">Neto: {formatCLP(priceBeforeIva)} · IVA: {formatCLP(priceBeforeIva * ivaPct / 100)}</div>
+            )}
+          </div>
+          <div className="calc-result-side">
+            <div>
+              <div className="calc-result-label">Costo total</div>
+              <div className="calc-result-cost">{formatCLP(totalCost)}</div>
+            </div>
+            <div>
+              <div className="calc-result-label">Utilidad</div>
+              <div className="calc-result-profit">{formatCLP(profit)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="calc-breakdown">
+          <div className="calc-breakdown-title">Desglose de costos</div>
+          {rows.map((r) => (
+            <div key={r.label} className="calc-row">
+              <div className="calc-row-label">
+                {r.label}
+                {r.hint && <span className="calc-row-hint">{r.hint}</span>}
+              </div>
+              <div className="calc-row-value">{formatCLP(r.value)}</div>
+            </div>
+          ))}
+          <div className="calc-row calc-row--sub">
+            <div className="calc-row-label">Subtotal</div>
+            <div className="calc-row-value">{formatCLP(baseCost)}</div>
+          </div>
+          <div className="calc-row">
+            <div className="calc-row-label">
+              Ajuste por fallas
+              <span className="calc-row-hint">+{failurePct}%</span>
+            </div>
+            <div className="calc-row-value">{formatCLP(failureAdjusted - baseCost)}</div>
+          </div>
+          <div className="calc-row calc-row--total">
+            <div className="calc-row-label">Costo total</div>
+            <div className="calc-row-value">{formatCLP(totalCost)}</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ===== Dashboard view =====
+function DashboardView({ data, stats, spools, spoolStatsByFilament, setView, setActiveFamily, setSelectedId, onNewSpool, onNewPrint }) {
+  const filamentById = useMemo(() => {
+    const m = new Map();
+    for (const f of data) m.set(f.id, f);
+    return m;
+  }, [data]);
+
+  const activeSpools = useMemo(() => spools.filter((s) => !s.archived), [spools]);
+  const amsBySlot = useMemo(() => {
+    const m = new Map();
+    for (const sp of activeSpools) if (sp.amsSlot) m.set(sp.amsSlot, sp);
+    return m;
+  }, [activeSpools]);
+
+  const totals = useMemo(() => {
+    let remaining = 0, used = 0, initial = 0, sealed = 0;
+    for (const sp of activeSpools) {
+      remaining += spoolRemaining(sp);
+      used += spoolUsed(sp);
+      initial += sp.initialG || 0;
+      if (sp.sealed) sealed += 1;
+    }
+    return { remaining, used, initial, sealed };
+  }, [activeSpools]);
+
+  const lowSpools = useMemo(() => activeSpools
+    .filter((sp) => !sp.sealed && spoolRemaining(sp) <= Math.max(120, (sp.initialG || 0) * 0.18))
+    .sort((a, b) => spoolRemaining(a) - spoolRemaining(b))
+    .slice(0, 5), [activeSpools]);
+
+  const familyRows = useMemo(() => {
+    const rows = new Map();
+    for (const f of data) {
+      if (!rows.has(f.family)) rows.set(f.family, { family: f.family, total: 0, owned: 0, spools: 0, remaining: 0 });
+      const row = rows.get(f.family);
+      const sp = spoolStatsByFilament.get(f.id);
+      row.total += 1;
+      if (sp && sp.count > 0) {
+        row.owned += 1;
+        row.spools += sp.count;
+        row.remaining += sp.totalRemaining;
+      }
+    }
+    return Array.from(rows.values())
+      .sort((a, b) => b.spools - a.spools || b.owned - a.owned || a.family.localeCompare(b.family))
+      .slice(0, 6);
+  }, [data, spoolStatsByFilament]);
+
+  const recentSpools = useMemo(() => activeSpools
+    .slice()
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
+    .slice(0, 4), [activeSpools]);
+
+  const colorSummary = useMemo(() => {
+    const rows = new Map();
+    for (const sp of activeSpools) {
+      const filament = filamentById.get(sp.filamentId);
+      const remaining = spoolRemaining(sp);
+      if (!filament || remaining <= 0) continue;
+      const row = rows.get(filament.id) || { filament, spools: 0, initial: 0, remaining: 0 };
+      row.spools += 1;
+      row.initial += sp.initialG || 0;
+      row.remaining += remaining;
+      rows.set(filament.id, row);
+    }
+
+    const colors = Array.from(rows.values()).map((row) => ({
+      ...row,
+      percent: row.initial > 0 ? Math.max(0, Math.min(100, Math.round((row.remaining / row.initial) * 100))) : 0,
+    })).sort((a, b) => a.percent - b.percent || a.filament.name.localeCompare(b.filament.name));
+    const visible = colors.slice(0, 12);
+    return {
+      colors,
+      visible,
+      hidden: Math.max(0, colors.length - visible.length),
+      spools: colors.reduce((sum, row) => sum + row.spools, 0),
+      remaining: colors.reduce((sum, row) => sum + row.remaining, 0),
+    };
+  }, [activeSpools, filamentById]);
+
+  const filamentBackground = (filament) => {
+    if (!filament) return "var(--muted)";
+    return filament.color2
+      ? `linear-gradient(135deg, ${filament.color} 0%, ${filament.color} 48%, ${filament.color2} 52%, ${filament.color2} 100%)`
+      : filament.color;
+  };
+
+  const goCatalog = (family) => {
+    setActiveFamily(family || "Todos");
+    setSelectedId(null);
+    setView("catalog");
+  };
+
+  const goFilament = (filament) => {
+    if (!filament) return;
+    setActiveFamily(filament.family);
+    setSelectedId(filament.id);
+    setView("catalog");
+  };
+
+  return (
+    <div className="dashboard">
+      <section className="dashboard-hero">
+        <div>
+          <div className="section-kicker">Resumen operativo</div>
+          <h2>Inventario de filamentos</h2>
+          <p>{stats.ownedTypes} materiales en uso, {activeSpools.length} carretes activos y {formatG(totals.remaining)} disponibles.</p>
+        </div>
+        <div className="dashboard-hero-actions">
+          <button className="btn btn-secondary" onClick={() => goCatalog("Todos")}><Icon.Grid /> Ver catálogo</button>
+          <button className="btn btn-secondary" onClick={onNewSpool}><Icon.Plus /> Nuevo carrete</button>
+          <button className="btn btn-primary" onClick={() => onNewPrint()}><Icon.Minus /> Registrar impresión</button>
+        </div>
+      </section>
+
+      <section className="dashboard-metrics" aria-label="Métricas de inventario">
+        <div className="metric-card">
+          <span className="metric-label">Rollos activos</span>
+          <strong>{activeSpools.length}</strong>
+          <span>{totals.sealed} sellados</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Disponible</span>
+          <strong>{(totals.remaining / 1000).toLocaleString("es-CL", { maximumFractionDigits: 1 })} kg</strong>
+          <span>{formatG(totals.used)} usados</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">Invertido</span>
+          <strong>{formatCLP(stats.invested)}</strong>
+          <span>{stats.ownedTypes} tipos distintos</span>
+        </div>
+        <div className={`metric-card ${lowSpools.length > 0 ? "metric-card--warn" : ""}`}>
+          <span className="metric-label">Bajos</span>
+          <strong>{lowSpools.length}</strong>
+          <span>{lowSpools.length ? "requieren atención" : "sin alertas"}</span>
+        </div>
+      </section>
+
+      <section className="dashboard-grid">
+        <div className="dashboard-panel dashboard-panel--full">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Inventario actual</div>
+              <h3>Colores restantes</h3>
+            </div>
+            <div className="panel-summary">
+              {colorSummary.colors.length} color{colorSummary.colors.length === 1 ? "" : "es"}
+            </div>
+          </div>
+          {colorSummary.colors.length === 0 ? (
+            <div className="compact-empty">No hay colores con filamento disponible.</div>
+          ) : (
+            <div className="color-summary-grid">
+              {colorSummary.visible.map((row) => (
+                <button
+                  key={row.filament.id}
+                  className="color-summary-item"
+                  onClick={() => goFilament(row.filament)}
+                  title={`${row.filament.name}: ${row.percent}% restante (${formatG(row.remaining)})`}
+                >
+                  <span className="color-summary-swatch" style={{ background: filamentBackground(row.filament) }} />
+                  <span className="color-summary-percent">{row.percent}%</span>
+                </button>
+              ))}
+              {colorSummary.hidden > 0 && (
+                <button className="color-summary-more" onClick={() => goCatalog("Todos")}>
+                  +{colorSummary.hidden} más
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="dashboard-panel dashboard-panel--wide">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">AMS</div>
+              <h3>Slots cargados</h3>
+            </div>
+            <button className="link-btn" onClick={() => setView("spools")}>Ver carretes</button>
+          </div>
+          <div className="ams-board">
+            {AMS_SLOTS.map((slot) => {
+              const sp = amsBySlot.get(slot);
+              const filament = sp ? filamentById.get(sp.filamentId) : null;
+              const remaining = sp ? spoolRemaining(sp) : 0;
+              const pct = sp && sp.initialG > 0 ? Math.round((remaining / sp.initialG) * 100) : 0;
+              return (
+                <button
+                  key={slot}
+                  className={`ams-slot ${sp ? "ams-slot--loaded" : ""}`}
+                  onClick={() => sp ? onNewPrint(sp.id) : setView("spools")}
+                  title={filament ? `${slot}: ${filament.name} · Haz clic para registrar impresión` : `${slot}: vacío`}
+                >
+                  <span className="ams-slot-name">{slot}</span>
+                  <span className="ams-slot-swatch" style={{ background: filament ? filamentBackground(filament) : "transparent" }} />
+                  <span className="ams-slot-title">{filament ? filament.name : "Vacío"}</span>
+                  <span className="ams-slot-meta">{sp ? `${formatG(remaining)} · ${pct}%` : "Sin carrete"}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="dashboard-panel">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Alertas</div>
+              <h3>Carretes bajos</h3>
+            </div>
+          </div>
+          <div className="compact-list">
+            {lowSpools.length === 0 ? (
+              <div className="compact-empty">No hay carretes bajos.</div>
+            ) : lowSpools.map((sp) => {
+              const filament = filamentById.get(sp.filamentId);
+              return (
+                <button key={sp.id} className="compact-row" onClick={() => setView("spools")}>
+                  <span className="compact-swatch" style={{ background: filamentBackground(filament) }} />
+                  <span>
+                    <strong>{filament ? filament.name : "Filamento eliminado"}</strong>
+                    <small>{formatG(spoolRemaining(sp))} restantes</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="dashboard-panel dashboard-panel--wide">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Catálogo</div>
+              <h3>Materiales principales</h3>
+            </div>
+          </div>
+          <div className="material-table">
+            {familyRows.map((row) => (
+              <button key={row.family} className="material-row" onClick={() => goCatalog(row.family)}>
+                <span className="material-name">{row.family}</span>
+                <span>{row.owned}/{row.total} colores</span>
+                <span>{row.spools} carretes</span>
+                <strong>{formatG(row.remaining)}</strong>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="dashboard-panel">
+          <div className="panel-head">
+            <div>
+              <div className="section-kicker">Actividad</div>
+              <h3>Últimos carretes</h3>
+            </div>
+          </div>
+          <div className="compact-list">
+            {recentSpools.length === 0 ? (
+              <div className="compact-empty">Crea un carrete para iniciar el control real.</div>
+            ) : recentSpools.map((sp) => {
+              const filament = filamentById.get(sp.filamentId);
+              return (
+                <button key={sp.id} className="compact-row" onClick={() => goFilament(filament)}>
+                  <span className="compact-swatch" style={{ background: filamentBackground(filament) }} />
+                  <span>
+                    <strong>{filament ? filament.name : "Filamento eliminado"}</strong>
+                    <small>{sp.label || `${formatG(sp.initialG)} iniciales`}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ===== App =====
+function App() {
+  const [inventory, setInventory] = useLocal(STORAGE_KEY, {});
+  const [tweaks, setTweaks]       = useLocal(TWEAKS_KEY, TWEAK_DEFAULTS);
+  const [customs, setCustoms]     = useLocal(CUSTOMS_KEY, { items: [] });
+  const [spoolsState, setSpoolsState] = useLocal(SPOOLS_KEY, { items: [] });
+  const [calc, setCalc] = useLocal(CALC_KEY, CALC_DEFAULTS);
+  const [selectedId, setSelectedId] = useState(null);
+  const [query, setQuery] = useState("");
+  const [activeFamily, setActiveFamily] = useState("Todos");
+  const [ownedOnly, setOwnedOnly] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [view, setView] = useState("dashboard"); // "dashboard" | "catalog" | "spools" | "calculator"
+  const [showNewSpool, setShowNewSpool] = useState(false);
+  const [newSpoolFilamentId, setNewSpoolFilamentId] = useState("");
+  const [showNewPrint, setShowNewPrint] = useState(false);
+  const [newPrintSpoolId, setNewPrintSpoolId] = useState("");
+
+  const spools = spoolsState.items || [];
+
+  const addSpool = useCallback((spool) => {
+    setSpoolsState((prev) => ({ ...prev, items: [...(prev.items || []), spool] }));
+  }, []);
+  const addSpoolEntry = useCallback((spoolId, entry) => {
+    setSpoolsState((prev) => ({
+      ...prev,
+      items: (prev.items || []).map((s) => s.id === spoolId ? { ...s, entries: [...(s.entries || []), entry] } : s),
+    }));
+  }, []);
+  const removeSpoolEntry = useCallback((spoolId, entryId) => {
+    setSpoolsState((prev) => ({
+      ...prev,
+      items: (prev.items || []).map((s) => s.id === spoolId ? { ...s, entries: (s.entries || []).filter((e) => e.id !== entryId) } : s),
+    }));
+  }, []);
+  const deleteSpool = useCallback((spoolId) => {
+    if (!window.confirm("¿Eliminar este carrete y todos sus registros?")) return;
+    setSpoolsState((prev) => ({ ...prev, items: (prev.items || []).filter((s) => s.id !== spoolId) }));
+  }, []);
+  const setSpoolAmsSlot = useCallback((spoolId, slot) => {
+    setSpoolsState((prev) => ({
+      ...prev,
+      items: (prev.items || []).map((s) => {
+        if (s.id === spoolId) return { ...s, amsSlot: slot || "" };
+        if (slot && s.amsSlot === slot) return { ...s, amsSlot: "" };
+        return s;
+      }),
+    }));
+  }, []);
+  const setSpoolSealed = useCallback((spoolId, sealed) => {
+    setSpoolsState((prev) => ({
+      ...prev,
+      items: (prev.items || []).map((s) => {
+        if (s.id !== spoolId) return s;
+        // a sealed spool can't be in an AMS slot
+        return { ...s, sealed: !!sealed, amsSlot: sealed ? "" : s.amsSlot };
+      }),
+    }));
+  }, []);
+  const setSpoolArchived = useCallback((spoolId, archived) => {
+    setSpoolsState((prev) => ({
+      ...prev,
+      items: (prev.items || []).map((s) => {
+        if (s.id !== spoolId) return s;
+        // an archived spool can't occupy an AMS slot
+        return { ...s, archived: !!archived, amsSlot: archived ? "" : s.amsSlot };
+      }),
+    }));
+  }, []);
+
+  const data = useMemo(
+    () => [...window.FILAMENT_DATA, ...(customs.items || [])],
+    [customs.items]
+  );
+
+  const addCustom = useCallback((item) => {
+    setCustoms((prev) => ({ ...prev, items: [...(prev.items || []), item] }));
+  }, []);
+  const deleteCustom = useCallback((id) => {
+    setCustoms((prev) => ({ ...prev, items: (prev.items || []).filter((x) => x.id !== id) }));
+    setInventory((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setSelectedId(null);
+  }, []);
+
+  const exportData = useCallback(() => {
+    const payload = {
+      app: "filamentos",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        inventory,
+        customs,
+        spools: spoolsState,
+        calc,
+        tweaks,
+      },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `filamentos-backup-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, [inventory, customs, spoolsState, calc, tweaks]);
+
+  const importData = useCallback((file) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const d = parsed && parsed.data ? parsed.data : parsed;
+        if (!d || typeof d !== "object") throw new Error("Formato inválido");
+        const hasAny = ["inventory", "customs", "spools", "calc", "tweaks"].some((k) => k in d);
+        if (!hasAny) throw new Error("El archivo no contiene datos de Filamentos");
+        if (!window.confirm("Esto reemplazará tus datos actuales con los del archivo. ¿Continuar?")) return;
+        if (d.inventory && typeof d.inventory === "object") setInventory(d.inventory);
+        if (d.customs && typeof d.customs === "object") setCustoms({ items: [], ...d.customs });
+        if (d.spools && typeof d.spools === "object") setSpoolsState({ items: [], ...d.spools });
+        if (d.calc && typeof d.calc === "object") setCalc((prev) => ({ ...prev, ...d.calc }));
+        if (d.tweaks && typeof d.tweaks === "object") setTweaks((prev) => ({ ...prev, ...d.tweaks }));
+        window.alert("Datos importados correctamente.");
+      } catch (err) {
+        window.alert("No se pudo importar: " + (err && err.message ? err.message : "archivo inválido"));
+      }
+    };
+    reader.onerror = () => window.alert("No se pudo leer el archivo.");
+    reader.readAsText(file);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", tweaks.theme || "light");
+  }, [tweaks.theme]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--swatch-size", `${tweaks.swatchSize || 64}px`);
+    const gap = tweaks.density === "tight" ? 6 : tweaks.density === "roomy" ? 16 : 10;
+    root.style.setProperty("--swatch-gap", `${gap}px`);
+  }, [tweaks.swatchSize, tweaks.density]);
+
+  const families = useMemo(() => {
+    const map = new Map();
+    for (const f of data) {
+      if (!map.has(f.family)) map.set(f.family, 0);
+      map.set(f.family, map.get(f.family) + 1);
+    }
+    return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
+  }, [data]);
+
+  const spoolStatsByFilament = useMemo(() => {
+    const m = new Map();
+    for (const sp of spools) {
+      if (sp.archived) continue;
+      const cur = m.get(sp.filamentId) || { totalInitial: 0, totalUsed: 0, totalRemaining: 0, count: 0, sealedCount: 0 };
+      cur.totalInitial += sp.initialG || 0;
+      cur.totalUsed += spoolUsed(sp);
+      cur.totalRemaining += spoolRemaining(sp);
+      cur.count += 1;
+      if (sp.sealed) cur.sealedCount += 1;
+      m.set(sp.filamentId, cur);
+    }
+    return m;
+  }, [spools]);
+
+  const ownedIds = useMemo(() => {
+    const s = new Set();
+    for (const [id, inv] of Object.entries(inventory || {})) {
+      if (inv?.owned || (inv?.quantity || 0) > 0) s.add(id);
+    }
+    for (const [id, stats] of spoolStatsByFilament) {
+      if (stats.count > 0) s.add(id);
+    }
+    return s;
+  }, [inventory, spoolStatsByFilament]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return data.filter((f) => {
+      if (activeFamily !== "Todos" && f.family !== activeFamily) return false;
+      if (ownedOnly && !ownedIds.has(f.id)) return false;
+      if (q) {
+        const hay = `${f.family} ${f.line} ${f.name} ${f.color} ${f.code || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data, query, activeFamily, ownedOnly, ownedIds]);
+
+  const grouped = useMemo(() => {
+    const byFamily = new Map();
+    for (const f of filtered) {
+      if (!byFamily.has(f.family)) byFamily.set(f.family, new Map());
+      const lines = byFamily.get(f.family);
+      if (!lines.has(f.line)) lines.set(f.line, []);
+      lines.get(f.line).push(f);
+    }
+    return byFamily;
+  }, [filtered]);
+
+  const spoolCountByLine = useMemo(() => {
+    const filamentById = new Map();
+    for (const f of data) filamentById.set(f.id, f);
+    const counts = new Map();
+    for (const sp of spools) {
+      if (sp.archived) continue;
+      const f = filamentById.get(sp.filamentId);
+      if (!f) continue;
+      const key = `${f.family}|${f.line}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return counts;
+  }, [spools, data]);
+
+  const stats = useMemo(() => {
+    let ownedTypes = 0, rolls = 0, invested = 0;
+    for (const f of data) {
+      const sp = spoolStatsByFilament.get(f.id);
+      const inv = inventory[f.id];
+      const rawPrice = inv?.customPrice != null ? Number(inv.customPrice) : Number(f.priceCLP);
+      const price = Number.isFinite(rawPrice) ? rawPrice : 0;
+      if (sp && sp.count > 0) {
+        ownedTypes += 1;
+        rolls += sp.count;
+        invested += price * (sp.totalInitial / weightToGrams(f.weight));
+        continue;
+      }
+      if (inv?.owned || (inv?.quantity || 0) > 0) {
+        const quantity = Math.max(0, parseInt(inv.quantity) || 0);
+        ownedTypes += 1;
+        rolls += quantity;
+        invested += price * quantity;
+      }
+    }
+    return { ownedTypes, rolls, invested, total: data.length };
+  }, [data, inventory, spoolStatsByFilament]);
+
+  const updateInventory = useCallback((id, patch) => {
+    setInventory((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), ...patch } }));
+  }, []);
+
+  const selected = selectedId ? data.find((f) => f.id === selectedId) : null;
+  const activeSpoolCount = spools.filter((s) => !s.archived).length;
+  const viewTitle =
+    view === "dashboard"
+      ? "Dashboard"
+      : view === "spools"
+        ? "Carretes"
+        : view === "calculator"
+          ? "Calculadora"
+          : (activeFamily === "Todos" ? "Catálogo" : activeFamily);
+  const viewSub =
+    view === "dashboard"
+      ? "Resumen de inventario, AMS y alertas."
+      : view === "spools"
+        ? `${spools.length} carrete${spools.length === 1 ? "" : "s"} registrado${spools.length === 1 ? "" : "s"}`
+        : view === "calculator"
+          ? "Costo real, margen, IVA y precio sugerido."
+          : `${filtered.length} filamento${filtered.length === 1 ? "" : "s"}${ownedOnly ? " · solo los que tengo" : ""}${query ? ` · "${query}"` : ""}`;
+
+  return (
+    <div className={`app ${selected ? "app--detail-open" : ""}`}>
+      <aside className="sidebar">
+        <div className="brand">
+          <img className="brand-mark" src="logo.png" alt="Filamentos" />
+          <div className="brand-name">
+            Filamentos
+            <span>Inventario 3D</span>
+          </div>
+        </div>
+
+        <div className="primary-nav">
+          <div className="nav-section">Vistas</div>
+          <button
+            className={`nav-item ${view === "dashboard" ? "nav-item--active" : ""}`}
+            onClick={() => { setView("dashboard"); setSelectedId(null); }}
+          >
+            <span><Icon.Home /> &nbsp;Dashboard</span>
+          </button>
+          <button
+            className={`nav-item ${view === "catalog" ? "nav-item--active" : ""}`}
+            onClick={() => setView("catalog")}
+          >
+            <span><Icon.Grid /> &nbsp;Catálogo</span>
+          </button>
+          <button
+            className={`nav-item ${view === "spools" ? "nav-item--active" : ""}`}
+            onClick={() => { setView("spools"); setSelectedId(null); }}
+          >
+            <span><Icon.Spool /> &nbsp;Carretes</span>
+            <span className="nav-count">{spools.filter((s) => !s.archived).length}</span>
+          </button>
+          <button
+            className={`nav-item ${view === "calculator" ? "nav-item--active" : ""}`}
+            onClick={() => { setView("calculator"); setSelectedId(null); }}
+          >
+            <span><Icon.Sliders /> &nbsp;Calculadora</span>
+          </button>
+        </div>
+
+        <div className="family-nav">
+          <button
+            className={`nav-section nav-section--toggle ${tweaks.familiesCollapsed ? "is-collapsed" : ""}`}
+            onClick={() => setTweaks((t) => ({ ...t, familiesCollapsed: !t.familiesCollapsed }))}
+            aria-expanded={!tweaks.familiesCollapsed}
+            title={tweaks.familiesCollapsed ? "Mostrar familias" : "Ocultar familias"}
+          >
+            <span>Familias</span>
+            <Icon.Chevron />
+          </button>
+          {!tweaks.familiesCollapsed && (
+            <>
+              <button
+                className={`nav-item ${view === "catalog" && activeFamily === "Todos" ? "nav-item--active" : ""}`}
+                onClick={() => { setView("catalog"); setActiveFamily("Todos"); setSelectedId(null); }}
+              >
+                <span>Todos</span>
+                <span className="nav-count">{data.length}</span>
+              </button>
+              {families.map((f) => (
+                <button
+                  key={f.name}
+                  className={`nav-item ${view === "catalog" && activeFamily === f.name ? "nav-item--active" : ""}`}
+                  onClick={() => { setView("catalog"); setActiveFamily(f.name); setSelectedId(null); }}
+                >
+                  <span>{f.name}</span>
+                  <span className="nav-count">{f.count}</span>
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+
+        <div className="sidebar-stats">
+          <div className="stat">
+            <div className="stat-label">En mi inventario</div>
+            <div className="stat-value">{stats.ownedTypes}<span style={{color:"var(--muted)",fontWeight:400,fontSize:13}}> / {stats.total}</span></div>
+            <div className="stat-sub">tipos distintos</div>
+          </div>
+          <div className="stat">
+            <div className="stat-label">Rollos totales</div>
+            <div className="stat-value">{stats.rolls}</div>
+          </div>
+          <div className="stat">
+            <div className="stat-label">Invertido</div>
+            <div className="stat-value" style={{fontSize:16}}>{formatCLP(stats.invested)}</div>
+          </div>
+        </div>
+
+        <div className="sidebar-credit">
+          Creado por <strong>Álvaro Urzúa Palominos</strong>
+        </div>
+      </aside>
+
+      <main className="main">
+        <div className="app-topbar">
+          <div className="search topbar-search">
+            <span className="search-icon"><Icon.Search /></span>
+            <input
+              type="text"
+              placeholder="Buscar color, material o código…"
+              value={query}
+              onFocus={() => view !== "catalog" && setView("catalog")}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (view !== "catalog") setView("catalog");
+              }}
+            />
+            {query && (
+              <button className="search-clear" onClick={() => setQuery("")} aria-label="Limpiar">
+                <Icon.X />
+              </button>
+            )}
+          </div>
+          <div className="topbar-actions">
+            {view === "catalog" && (
+              <>
+                <button
+                  className={`chip ${ownedOnly ? "chip--active" : ""}`}
+                  onClick={() => setOwnedOnly((v) => !v)}
+                >
+                  <Icon.Check /> Lo tengo
+                </button>
+                <button className="chip" onClick={() => setShowAdd(true)} title="Agregar color personalizado">
+                  <Icon.Plus /> Color
+                </button>
+              </>
+            )}
+            <button className="chip chip--primary" onClick={() => { setNewSpoolFilamentId(""); setShowNewSpool(true); }}>
+              <Icon.Plus /> Nuevo carrete
+            </button>
+            <button
+              className={`chip ${tweaks.showTweaks ? "chip--active" : ""}`}
+              onClick={() => setTweaks((t) => ({ ...t, showTweaks: !t.showTweaks }))}
+              title="Alternar panel de ajustes visuales"
+            >
+              <Icon.Sliders />
+            </button>
+          </div>
+        </div>
+
+        <div className="main-head">
+          <div>
+            <div className="section-kicker">{view === "catalog" ? activeFamily : "Filamentos"}</div>
+            <h1 className="main-title">{viewTitle}</h1>
+            <div className="main-sub">{viewSub}</div>
+          </div>
+          <div className="main-head-stats" aria-label="Resumen rápido">
+            <span><strong>{stats.ownedTypes}</strong> tipos</span>
+            <span><strong>{activeSpoolCount}</strong> activos</span>
+            <span><strong>{formatCLP(stats.invested)}</strong></span>
+          </div>
+        </div>
+
+        {view === "dashboard" ? (
+          <DashboardView
+            data={data}
+            stats={stats}
+            spools={spools}
+            spoolStatsByFilament={spoolStatsByFilament}
+            setView={setView}
+            setActiveFamily={setActiveFamily}
+            setSelectedId={setSelectedId}
+            onNewSpool={() => { setNewSpoolFilamentId(""); setShowNewSpool(true); }}
+            onNewPrint={(sid) => { setNewPrintSpoolId(sid || ""); setShowNewPrint(true); }}
+          />
+        ) : view === "calculator" ? (
+          <CalculatorView calc={calc} setCalc={setCalc} data={data} inventory={inventory} ownedIds={ownedIds} />
+        ) : view === "spools" ? (
+          <SpoolsView
+            spools={spools}
+            data={data}
+            onAddEntry={addSpoolEntry}
+            onRemoveEntry={removeSpoolEntry}
+            onDelete={deleteSpool}
+            onSetAmsSlot={setSpoolAmsSlot}
+            onSetSealed={setSpoolSealed}
+            onSetArchived={setSpoolArchived}
+            onNew={() => { setNewSpoolFilamentId(""); setShowNewSpool(true); }}
+          />
+        ) : filtered.length === 0 ? (
+          <div className="empty">
+            <div className="empty-title">Sin resultados</div>
+            <div>Prueba con otro término o quita los filtros.</div>
+          </div>
+        ) : (
+          <div className="catalog-view">
+            <div className="catalog-filter-row">
+              {["Todos", "PLA", "PETG", "PETG-HF", "ABS", "TPU"].map((family) => (
+                <button
+                  key={family}
+                  type="button"
+                  className={`chip ${activeFamily === family ? "chip--active" : ""}`}
+                  onClick={() => { setActiveFamily(family); setSelectedId(null); }}
+                >
+                  {family}
+                </button>
+              ))}
+            </div>
+            {Array.from(grouped.entries()).map(([familyName, lines]) => (
+              <section key={familyName} className="family-section">
+                <div className="family-head">
+                  <div className="family-title">
+                    <h2>{familyName}</h2>
+                    <span className="family-title-count">
+                      {Array.from(lines.values()).reduce((s, a) => s + a.length, 0)}
+                    </span>
+                  </div>
+                </div>
+
+                {Array.from(lines.entries()).map(([lineName, items]) => (
+                  <div key={lineName} className="line-group">
+                    <div className="line-head">
+                      <span>{lineName}</span>
+                      <span className="line-head-count" title="Carretes registrados">
+                        <Icon.Spool /> {spoolCountByLine.get(`${familyName}|${lineName}`) || 0}
+                      </span>
+                    </div>
+                    <div className="swatch-grid">
+                      {items.map((item) => {
+                        return (
+                          <Swatch
+                            key={item.id}
+                            item={item}
+                            size={tweaks.swatchSize || 64}
+                            shape={tweaks.swatchShape || "rounded"}
+                            owned={ownedIds.has(item.id)}
+                            selected={selectedId === item.id}
+                            onClick={() => setSelectedId(item.id)}
+                            spoolStats={spoolStatsByFilament.get(item.id) || null}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+      </main>
+
+      {selected && view === "catalog" && (
+        <DetailPanel
+          item={selected}
+          inventory={inventory}
+          onUpdate={updateInventory}
+          onDelete={deleteCustom}
+          onClose={() => setSelectedId(null)}
+          spools={spools}
+          onCreateSpool={(fid) => { setNewSpoolFilamentId(fid); setShowNewSpool(true); }}
+          onOpenSpools={() => { setView("spools"); setSelectedId(null); }}
+          onSetArchived={setSpoolArchived}
+        />
+      )}
+
+      {tweaks.showTweaks && (
+        <TweaksPanel tweaks={tweaks} setTweaks={setTweaks} onExport={exportData} onImport={importData} />
+      )}
+
+      {showAdd && (
+        <AddFilamentModal
+          existingFamilies={families}
+          existingCodes={new Set(data.filter((f) => f.code).map((f) => f.code))}
+          onAdd={addCustom}
+          onClose={() => setShowAdd(false)}
+        />
+      )}
+
+      {showNewSpool && (
+        <NewSpoolModal
+          data={data}
+          initialFilamentId={newSpoolFilamentId}
+          onCreate={addSpool}
+          onClose={() => setShowNewSpool(false)}
+        />
+      )}
+
+      {showNewPrint && (
+        <NewPrintModal
+          spools={spools}
+          data={data}
+          initialSpoolId={newPrintSpoolId}
+          onAddEntry={addSpoolEntry}
+          onClose={() => setShowNewPrint(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
