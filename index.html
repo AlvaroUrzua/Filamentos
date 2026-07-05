@@ -690,8 +690,33 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
 /* ============================================================
    Vista: Carretes
    ============================================================ */
+const SORT_OPTIONS = [
+  { id: "rem-desc", label: "Más restante" },
+  { id: "rem-asc", label: "Menos restante" },
+  { id: "material", label: "Material" },
+  { id: "name", label: "Nombre (A–Z)" },
+  { id: "recent", label: "Más reciente" },
+];
+function sortSpools(list, sort) {
+  const arr = list.slice();
+  switch (sort) {
+    case "rem-asc":
+      return arr.sort((a, b) => spoolRemaining(a) - spoolRemaining(b));
+    case "material":
+      return arr.sort((a, b) => (a.material || "").localeCompare(b.material || "", "es") || spoolRemaining(b) - spoolRemaining(a));
+    case "name":
+      return arr.sort((a, b) => (a.colorName || "").localeCompare(b.colorName || "", "es"));
+    case "recent":
+      return arr.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    case "rem-desc":
+    default:
+      return arr.sort((a, b) => spoolRemaining(b) - spoolRemaining(a));
+  }
+}
+
 function CarretesView({ spools, actions, query, setQuery }) {
   const [material, setMaterial] = useState("");
+  const [sort, setSort] = useLocal("filamentos_v2_sort", "rem-desc");
   const [showArchived, setShowArchived] = useState(false);
 
   const active = useMemo(() => spools.filter((s) => !s.archived), [spools]);
@@ -704,11 +729,11 @@ function CarretesView({ spools, actions, query, setQuery }) {
   const visible = useMemo(() => {
     const src = showArchived ? spools.filter((s) => s.archived) : active;
     const needle = (query || "").trim().toLowerCase();
-    return src
+    const filtered = src
       .filter((s) => !material || s.material === material)
-      .filter((s) => !needle || (s.colorName + " " + s.material + " " + s.line).toLowerCase().includes(needle))
-      .sort((a, b) => spoolRemaining(b) - spoolRemaining(a));
-  }, [spools, active, showArchived, query, material]);
+      .filter((s) => !needle || (s.colorName + " " + s.material + " " + s.line).toLowerCase().includes(needle));
+    return sortSpools(filtered, sort);
+  }, [spools, active, showArchived, query, material, sort]);
 
   return (
     <div className="view">
@@ -725,9 +750,12 @@ function CarretesView({ spools, actions, query, setQuery }) {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar color o material…" />
           {query ? <button className="icon-btn icon-btn--sm" title="Limpiar" onClick={() => setQuery("")}><Icon.X /></button> : null}
         </div>
-        <select value={material} onChange={(e) => setMaterial(e.target.value)}>
+        <select value={material} onChange={(e) => setMaterial(e.target.value)} title="Filtrar por material">
           <option value="">Todos los materiales</option>
           {materials.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value)} title="Ordenar por">
+          {SORT_OPTIONS.map((o) => <option key={o.id} value={o.id}>Orden: {o.label}</option>)}
         </select>
         <button className={"btn btn-ghost" + (showArchived ? " is-on" : "")} onClick={() => setShowArchived((v) => !v)}>
           <Icon.Archive /> {showArchived ? "Ver activos" : "Archivados"}
