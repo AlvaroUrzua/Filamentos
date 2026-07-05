@@ -301,6 +301,13 @@ function spoolRemaining(sp) {
 function spoolPct(sp) {
   return Math.max(0, Math.min(100, (spoolRemaining(sp) / FULL_SPOOL_G) * 100));
 }
+// Valor del filamento restante = precio/kg proporcional a lo que queda (contra 1 kg).
+// Null si el carrete no tiene precio cargado.
+function spoolValue(sp) {
+  const p = Number(sp.pricePerKg);
+  if (!isFinite(p) || p <= 0) return null;
+  return (p * spoolRemaining(sp)) / FULL_SPOOL_G;
+}
 
 function useLocal(key, initial) {
   const [val, setVal] = useState(() => {
@@ -629,6 +636,7 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
   const [open, setOpen] = useState(false);
   const rem = spoolRemaining(spool);
   const pct = spoolPct(spool);
+  const value = spoolValue(spool);
   const low = pct < 15;
   const entries = (spool.entries || []).slice().reverse();
 
@@ -652,6 +660,7 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
           <div className="card-figs">
             <b>{formatG(rem)}</b>
             <span className="muted">/ {formatKg(FULL_SPOOL_G)} · {Math.round(pct)}%</span>
+            {value != null && <span className="card-value" title="Valor del filamento restante">{formatCLP(value)}</span>}
           </div>
         </div>
       </div>
@@ -723,6 +732,7 @@ function CarretesView({ spools, actions, query, setQuery }) {
   const materials = useMemo(() => Array.from(new Set(active.map((s) => s.material))).sort(), [active]);
 
   const totalRemaining = active.reduce((s, x) => s + spoolRemaining(x), 0);
+  const totalValue = active.reduce((s, x) => s + (spoolValue(x) || 0), 0);
   const inAms = active.filter((s) => s.amsSlot).length;
   const lowCount = active.filter((s) => spoolPct(s) < 15).length;
 
@@ -740,6 +750,7 @@ function CarretesView({ spools, actions, query, setQuery }) {
       <div className="stats">
         <div className="stat"><span className="stat-num">{active.length}</span><span className="stat-label">carretes</span></div>
         <div className="stat"><span className="stat-num">{formatKg(totalRemaining)}</span><span className="stat-label">restante</span></div>
+        <div className="stat"><span className="stat-num">{formatCLP(totalValue)}</span><span className="stat-label">en filamento</span></div>
         <div className="stat"><span className="stat-num">{inAms}</span><span className="stat-label">en AMS</span></div>
         <div className={"stat" + (lowCount ? " stat--warn" : "")}><span className="stat-num">{lowCount}</span><span className="stat-label">bajos</span></div>
       </div>
