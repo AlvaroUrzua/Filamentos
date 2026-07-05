@@ -349,6 +349,7 @@ const Icon = {
   Alert: svg(<><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a1.8 1.8 0 0 0 1.6 2.7h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a1.8 1.8 0 0 0-3.4 0z" /></>),
   Check: svg(<><path d="M20 6L9 17l-5-5" /></>),
   Chevron: svg(<><path d="M6 9l6 6 6-6" /></>),
+  Palette: svg(<><path d="M12 3a9 9 0 1 0 0 18c1 0 1.7-.8 1.7-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7z" /><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" /><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none" /><circle cx="16.5" cy="10.5" r="1" fill="currentColor" stroke="none" /></>),
 };
 
 /* ============================================================
@@ -689,8 +690,7 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
 /* ============================================================
    Vista: Carretes
    ============================================================ */
-function CarretesView({ spools, actions }) {
-  const [q, setQ] = useState("");
+function CarretesView({ spools, actions, query, setQuery }) {
   const [material, setMaterial] = useState("");
   const [showArchived, setShowArchived] = useState(false);
 
@@ -703,12 +703,12 @@ function CarretesView({ spools, actions }) {
 
   const visible = useMemo(() => {
     const src = showArchived ? spools.filter((s) => s.archived) : active;
-    const query = q.trim().toLowerCase();
+    const needle = (query || "").trim().toLowerCase();
     return src
       .filter((s) => !material || s.material === material)
-      .filter((s) => !query || (s.colorName + " " + s.material + " " + s.line).toLowerCase().includes(query))
+      .filter((s) => !needle || (s.colorName + " " + s.material + " " + s.line).toLowerCase().includes(needle))
       .sort((a, b) => spoolRemaining(b) - spoolRemaining(a));
-  }, [spools, active, showArchived, q, material]);
+  }, [spools, active, showArchived, query, material]);
 
   return (
     <div className="view">
@@ -722,7 +722,8 @@ function CarretesView({ spools, actions }) {
       <div className="toolbar">
         <div className="search">
           <Icon.Search />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar color o material…" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar color o material…" />
+          {query ? <button className="icon-btn icon-btn--sm" title="Limpiar" onClick={() => setQuery("")}><Icon.X /></button> : null}
         </div>
         <select value={material} onChange={(e) => setMaterial(e.target.value)}>
           <option value="">Todos los materiales</option>
@@ -1007,11 +1008,64 @@ function migrateV1(d) {
 /* ============================================================
    App
    ============================================================ */
+/* ============================================================
+   Paleta: solo los colores que tengo (acceso rápido)
+   ============================================================ */
+function ownedColors(spools) {
+  const map = new Map();
+  spools.filter((s) => !s.archived).forEach((s) => {
+    const key = `${s.material}||${s.colorName}||${s.hex}||${s.hex2 || ""}`;
+    let e = map.get(key);
+    if (!e) {
+      e = { key, colorName: s.colorName, hex: s.hex, hex2: s.hex2 || null, material: s.material, count: 0, sealed: 0, totalRemaining: 0 };
+      map.set(key, e);
+    }
+    e.count += 1;
+    if (s.sealed) e.sealed += 1;
+    e.totalRemaining += spoolRemaining(s);
+  });
+  return Array.from(map.values()).sort((a, b) => b.totalRemaining - a.totalRemaining);
+}
+
+function PaletteModal({ spools, onPick, onClose }) {
+  const colors = useMemo(() => ownedColors(spools), [spools]);
+  const totalG = colors.reduce((s, c) => s + c.totalRemaining, 0);
+  return (
+    <Modal title="Mis colores" wide onClose={onClose}
+      footer={<span className="muted small">{colors.length} color(es) · {formatKg(totalG)} en total</span>}>
+      {colors.length === 0 ? (
+        <div className="empty"><Icon.Palette /><p>Aún no tienes colores. Agrega un carrete.</p></div>
+      ) : (
+        <>
+          <p className="tip"><Icon.Palette /> Toca un color para ver tus carretes de ese tono.</p>
+          <div className="pal-grid">
+            {colors.map((c) => {
+              const bg = c.hex2 ? `linear-gradient(135deg, ${c.hex} 0 50%, ${c.hex2} 50% 100%)` : c.hex;
+              const low = c.totalRemaining < 150;
+              return (
+                <button key={c.key} className="pal-chip" title={`Ver ${c.colorName}`} onClick={() => onPick(c.colorName)}>
+                  <span className="pal-sw" style={{ background: bg }}>
+                    {c.sealed > 0 && <span className="pal-seal" title="incluye sellados"><Icon.Lock /></span>}
+                  </span>
+                  <span className="pal-name">{c.colorName}</span>
+                  <span className="tag" style={{ "--tint": tintFor(c.material) }}>{c.material}</span>
+                  <span className={"pal-g mono" + (low ? " is-low" : "")}>{formatG(c.totalRemaining)}{c.count > 1 ? ` · ×${c.count}` : ""}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 function App() {
   const [spools, setSpools] = useLocal(SPOOLS_KEY, []);
   const [settings, setSettings] = useLocal(SETTINGS_KEY, SETTINGS_DEFAULTS);
   const [calc, setCalc] = useLocal(CALC_KEY, CALC_DEFAULTS);
   const [view, setView] = useState("carretes");
+  const [search, setSearch] = useState("");
   const [modal, setModal] = useState(null); // {type, ...}
   const [menuOpen, setMenuOpen] = useState(false);
   const fileRef = useRef(null);
@@ -1121,6 +1175,7 @@ function App() {
         </nav>
         <div className="topbar-right">
           <button className="btn btn-primary btn-add" onClick={actions.newSpool}><Icon.Plus /> <span>Carrete</span></button>
+          <button className="icon-btn" onClick={() => setModal({ type: "palette" })} title="Mis colores"><Icon.Palette /></button>
           <button className="icon-btn" onClick={toggleTheme} title="Tema">{settings.theme === "dark" ? <Icon.Sun /> : <Icon.Moon />}</button>
           <div className="menu-wrap">
             <button className="icon-btn" onClick={() => setMenuOpen((o) => !o)} title="Menú"><Icon.Menu /></button>
@@ -1140,7 +1195,7 @@ function App() {
       </header>
 
       <main className="content">
-        {view === "carretes" && <CarretesView spools={spools} actions={actions} />}
+        {view === "carretes" && <CarretesView spools={spools} actions={actions} query={search} setQuery={setSearch} />}
         {view === "ams" && <AMSView spools={spools} settings={settings} setSettings={setSettings} onAssign={(slot) => setModal({ type: "assign", slot })} />}
         {view === "calc" && <CalcView calc={calc} setCalc={setCalc} spools={spools} />}
       </main>
@@ -1158,6 +1213,7 @@ function App() {
       {modal?.type === "spool" && <SpoolForm spool={modal.spool} onSave={upsertSpool} onClose={() => setModal(null)} />}
       {modal?.type === "log" && <LogPrintModal spool={spools.find((s) => s.id === modal.spool.id) || modal.spool} onSave={addEntry} onClose={() => setModal(null)} />}
       {modal?.type === "assign" && <AssignModal slot={modal.slot} spools={spools} onPick={assign} onClose={() => setModal(null)} />}
+      {modal?.type === "palette" && <PaletteModal spools={spools} onClose={() => setModal(null)} onPick={(name) => { setSearch(name); setView("carretes"); setModal(null); }} />}
     </div>
   );
 }

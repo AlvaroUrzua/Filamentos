@@ -48,7 +48,7 @@ There are no lint/test/build commands — verify changes by opening the page and
 - `AMSView` — configurable AMS units (`UNIT_LABELS` A–D × `SLOTS_PER_UNIT` = 4). Tapping a slot opens `AssignModal` to load/unload a spool; assigning to an occupied slot frees the previous occupant. Slot ids are strings like `"A1"`.
 - `CalcView` — print cost/pricing calculator (filament, energy, machine wear, labor, failure margin → price with markup/margin mode and optional IVA). Can pull a spool's `pricePerKg`.
 
-**Modals & shared UI.** `Modal` (bottom-sheet, Esc to close), `SpoolForm` (create/edit, with catalog search picker + manual fields), `LogPrintModal` (grams used + date + note, quick-gram chips), `AssignModal`. Shared: `Swatch`, `Bar`, `Field`, and the inline-SVG `Icon` set (built by the `svg(children)` factory).
+**Modals & shared UI.** `Modal` (bottom-sheet, Esc to close), `SpoolForm` (create/edit, with catalog search picker + manual fields), `LogPrintModal` (grams used + date + note, quick-gram chips), `AssignModal`, and `PaletteModal` — a "Mis colores" quick-access (palette button in the topbar) showing only owned colors, deduplicated via `ownedColors(spools)` (grouped by material+name+hex, with per-color total remaining, spool count and sealed count); tapping a color jumps to `CarretesView` filtered by it. The Carretes search query is lifted to `App` state (`search`) so the palette can drive it. Shared: `Swatch`, `Bar`, `Field`, and the inline-SVG `Icon` set (built by the `svg(children)` factory).
 
 **Formatting helpers** (top of the Babel script): `formatCLP`, `formatG`/`formatKg`/`roundG`, `parseNum`, `weightToGrams`, `todayISO`/`fmtDate`, `uid`, and the spool aggregates `spoolUsed`/`spoolRemaining`/`spoolPct`.
 
