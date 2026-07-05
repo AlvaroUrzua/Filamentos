@@ -199,6 +199,10 @@ const CATALOG_BY_ID = new Map(CATALOG.map((f) => [f.id, f]));
 const SLOTS_PER_UNIT = 4;
 const UNIT_LABELS = ["A", "B", "C", "D"];
 
+// Un carrete "lleno" de referencia = 1 kg. El % de un carrete se calcula siempre
+// contra esto (ej: 500 g = 50%), no contra el peso con que se creó.
+const FULL_SPOOL_G = 1000;
+
 const SETTINGS_DEFAULTS = { theme: "dark", amsUnits: 1 };
 
 const CALC_DEFAULTS = {
@@ -295,9 +299,7 @@ function spoolRemaining(sp) {
   return Math.max(0, (Number(sp.initialG) || 0) - spoolUsed(sp));
 }
 function spoolPct(sp) {
-  const init = Number(sp.initialG) || 0;
-  if (init <= 0) return 0;
-  return Math.max(0, Math.min(100, (spoolRemaining(sp) / init) * 100));
+  return Math.max(0, Math.min(100, (spoolRemaining(sp) / FULL_SPOOL_G) * 100));
 }
 
 function useLocal(key, initial) {
@@ -648,7 +650,7 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
           <Bar pct={pct} low={low} />
           <div className="card-figs">
             <b>{formatG(rem)}</b>
-            <span className="muted">/ {formatG(spool.initialG)} · {Math.round(pct)}%</span>
+            <span className="muted">/ {formatKg(FULL_SPOOL_G)} · {Math.round(pct)}%</span>
           </div>
         </div>
       </div>
