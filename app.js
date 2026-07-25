@@ -1,0 +1,1718 @@
+/* GENERADO por ./build.sh desde app.jsx — no editar a mano.
+   Edita app.jsx y vuelve a correr ./build.sh. */
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
+const {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback
+} = React;
+
+/* ============================================================
+   Constantes y datos
+   ============================================================ */
+const SPOOLS_KEY = "filamentos_v2_spools";
+const SETTINGS_KEY = "filamentos_v2_settings";
+const CALC_KEY = "filamentos_v2_calc";
+const CATALOG = Array.isArray(window.FILAMENT_DATA) ? window.FILAMENT_DATA : [];
+const CATALOG_BY_ID = new Map(CATALOG.map(f => [f.id, f]));
+const SLOTS_PER_UNIT = 4;
+const UNIT_LABELS = ["A", "B", "C", "D"];
+
+// Un carrete "lleno" de referencia = 1 kg. El % de un carrete se calcula siempre
+// contra esto (ej: 500 g = 50%), no contra el peso con que se creó.
+const FULL_SPOOL_G = 1000;
+const SETTINGS_DEFAULTS = {
+  theme: "dark",
+  amsUnits: 1
+};
+const CALC_DEFAULTS = {
+  pricePerKg: 16990,
+  grams: 50,
+  printHours: 2,
+  printMinutes: 30,
+  printerWatts: 150,
+  kwhCost: 150,
+  failureRatePct: 5,
+  wearPerHour: 200,
+  laborHours: 0,
+  laborMinutes: 15,
+  laborRate: 8000,
+  postProcessing: 0,
+  packaging: 500,
+  marginPct: 60,
+  marginMode: "markup",
+  // "markup" = recargo sobre costo, "margin" = margen sobre precio
+  ivaPct: 19,
+  includeIva: false
+};
+
+// Color de acento por familia de material (para las etiquetas)
+const MATERIAL_TINT = {
+  PLA: "#3fa66a",
+  "PLA-CF": "#2f7d52",
+  PETG: "#3a8cd4",
+  "PETG-HF": "#2f79c0",
+  "PETG-CF": "#245e97",
+  ABS: "#e0803a",
+  "ASA": "#c9662a",
+  "ASA-CF": "#a8531f",
+  TPU: "#b45fd4",
+  PA: "#d4933a",
+  "PA-CF": "#a86f1f",
+  "PAHT-CF": "#8a5a15",
+  PC: "#6a6f9a",
+  "PET-CF": "#556",
+  Support: "#8a8f98"
+};
+const tintFor = m => MATERIAL_TINT[m] || "#8a8f98";
+
+/* ============================================================
+   Helpers
+   ============================================================ */
+let _uidCounter = 0;
+function uid(prefix) {
+  _uidCounter += 1;
+  return `${prefix || "id"}-${Date.now().toString(36)}-${_uidCounter.toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+function formatCLP(n) {
+  const v = Math.round(Number(n) || 0);
+  return "$" + v.toLocaleString("es-CL");
+}
+function parseNum(str) {
+  if (str == null) return NaN;
+  const n = parseFloat(String(str).replace(",", ".").trim());
+  return isFinite(n) ? n : NaN;
+}
+function roundG(n) {
+  return Math.round((Number(n) || 0) * 10) / 10;
+}
+function formatG(n) {
+  const v = roundG(n);
+  return `${v.toLocaleString("es-CL", {
+    maximumFractionDigits: 1
+  })} g`;
+}
+function formatKg(g) {
+  const kg = (Number(g) || 0) / 1000;
+  return `${kg.toLocaleString("es-CL", {
+    maximumFractionDigits: 2
+  })} kg`;
+}
+function weightToGrams(w) {
+  if (!w) return 1000;
+  const m = String(w).match(/([\d.]+)\s*(kg|g)?/i);
+  if (!m) return 1000;
+  const n = parseFloat(m[1]);
+  if (!isFinite(n)) return 1000;
+  return (m[2] || "kg").toLowerCase() === "g" ? n : n * 1000;
+}
+function todayISO() {
+  const d = new Date();
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+function fmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso.length <= 10 ? iso + "T00:00:00" : iso);
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString("es-CL", {
+    day: "2-digit",
+    month: "short"
+  });
+}
+
+// Un carrete: { id, colorName, hex, hex2, material, line, code, brand,
+//               initialG, entries:[{id,date,grams,note}], amsSlot, sealed, archived, pricePerKg, createdAt }
+function spoolUsed(sp) {
+  return (sp.entries || []).reduce((s, e) => s + (Number(e.grams) || 0), 0);
+}
+function spoolRemaining(sp) {
+  return Math.max(0, (Number(sp.initialG) || 0) - spoolUsed(sp));
+}
+function spoolPct(sp) {
+  return Math.max(0, Math.min(100, spoolRemaining(sp) / FULL_SPOOL_G * 100));
+}
+// Valor del filamento restante = precio/kg proporcional a lo que queda (contra 1 kg).
+// Null si el carrete no tiene precio cargado.
+function spoolValue(sp) {
+  const p = Number(sp.pricePerKg);
+  if (!isFinite(p) || p <= 0) return null;
+  return p * spoolRemaining(sp) / FULL_SPOOL_G;
+}
+function useLocal(key, initial) {
+  const [val, setVal] = useState(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw != null) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(initial)) return Array.isArray(parsed) ? parsed : initial;
+        if (initial && typeof initial === "object") return {
+          ...initial,
+          ...parsed
+        };
+        return parsed;
+      }
+    } catch (e) {}
+    return initial;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) {}
+  }, [key, val]);
+  return [val, setVal];
+}
+
+/* ============================================================
+   Iconos (SVG inline, trazo)
+   ============================================================ */
+const svg = (children, extra) => props => /*#__PURE__*/React.createElement("svg", _extends({
+  viewBox: "0 0 24 24",
+  width: "1em",
+  height: "1em",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: "1.8",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": "true"
+}, extra, props), children);
+const Icon = {
+  Plus: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M12 5v14M5 12h14"
+  }))),
+  X: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M6 6l12 12M18 6L6 18"
+  }))),
+  Spool: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("rect", {
+    x: "3",
+    y: "4",
+    width: "4",
+    height: "16",
+    rx: "1"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "17",
+    y: "4",
+    width: "4",
+    height: "16",
+    rx: "1"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M7 8h10M7 12h10M7 16h10"
+  }))),
+  Ams: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("rect", {
+    x: "3",
+    y: "5",
+    width: "18",
+    height: "14",
+    rx: "2"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M9 5v14M15 5v14"
+  }))),
+  Calc: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("rect", {
+    x: "5",
+    y: "3",
+    width: "14",
+    height: "18",
+    rx: "2"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M8 7h8M8 11h2M12 11h.01M16 11h.01M8 15h2M12 15h.01M16 15h.01M8 19h8"
+  }))),
+  Printer: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M6 9V3h12v6"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "4",
+    y: "9",
+    width: "16",
+    height: "8",
+    rx: "2"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M8 17h8v4H8z"
+  }))),
+  Trash: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"
+  }))),
+  Edit: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M13.5 6.5l3 3"
+  }))),
+  Archive: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("rect", {
+    x: "3",
+    y: "4",
+    width: "18",
+    height: "4",
+    rx: "1"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"
+  }))),
+  Lock: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("rect", {
+    x: "5",
+    y: "11",
+    width: "14",
+    height: "9",
+    rx: "2"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M8 11V8a4 4 0 0 1 8 0v3"
+  }))),
+  Sun: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("circle", {
+    cx: "12",
+    cy: "12",
+    r: "4"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"
+  }))),
+  Moon: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M21 12.8A8 8 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8z"
+  }))),
+  Download: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M12 3v12M8 11l4 4 4-4M4 21h16"
+  }))),
+  Upload: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M12 21V9M8 13l4-4 4 4M4 3h16"
+  }))),
+  Search: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("circle", {
+    cx: "11",
+    cy: "11",
+    r: "7"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M21 21l-4-4"
+  }))),
+  Menu: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M4 7h16M4 12h16M4 17h16"
+  }))),
+  Alert: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M12 9v4M12 17h.01M10.3 3.9L2.4 18a1.8 1.8 0 0 0 1.6 2.7h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a1.8 1.8 0 0 0-3.4 0z"
+  }))),
+  Check: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M20 6L9 17l-5-5"
+  }))),
+  Chevron: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M6 9l6 6 6-6"
+  }))),
+  Palette: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M12 3a9 9 0 1 0 0 18c1 0 1.7-.8 1.7-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7z"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "7.5",
+    cy: "10.5",
+    r: "1",
+    fill: "currentColor",
+    stroke: "none"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "12",
+    cy: "7.5",
+    r: "1",
+    fill: "currentColor",
+    stroke: "none"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "16.5",
+    cy: "10.5",
+    r: "1",
+    fill: "currentColor",
+    stroke: "none"
+  })))
+};
+
+/* ============================================================
+   UI reutilizable
+   ============================================================ */
+function Swatch({
+  hex,
+  hex2,
+  size = 44,
+  remaining = 100,
+  title
+}) {
+  const bg = hex2 ? `linear-gradient(135deg, ${hex} 0 48%, ${hex2} 52% 100%)` : hex;
+  const low = remaining < 15;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "swatch",
+    style: {
+      width: size,
+      height: size
+    },
+    title: title
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "swatch-fill",
+    style: {
+      background: bg
+    }
+  }), /*#__PURE__*/React.createElement("svg", {
+    className: "swatch-ring",
+    viewBox: "0 0 36 36",
+    style: {
+      width: size,
+      height: size
+    }
+  }, /*#__PURE__*/React.createElement("circle", {
+    cx: "18",
+    cy: "18",
+    r: "16.5",
+    className: "swatch-ring-bg"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "18",
+    cy: "18",
+    r: "16.5",
+    className: "swatch-ring-fg" + (low ? " is-low" : ""),
+    strokeDasharray: `${remaining / 100 * 103.7} 103.7`,
+    transform: "rotate(-90 18 18)"
+  })));
+}
+function Bar({
+  pct,
+  low
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "bar"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bar-fill" + (low ? " is-low" : ""),
+    style: {
+      width: `${Math.max(2, pct)}%`
+    }
+  }));
+}
+function Field({
+  label,
+  hint,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("label", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "field-label"
+  }, label), children, hint ? /*#__PURE__*/React.createElement("span", {
+    className: "field-hint"
+  }, hint) : null);
+}
+function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  wide
+}) {
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "overlay",
+    onClick: onClose
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "modal" + (wide ? " modal--wide" : ""),
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "modal-head"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "modal-title"
+  }, title), /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn",
+    onClick: onClose,
+    "aria-label": "Cerrar"
+  }, /*#__PURE__*/React.createElement(Icon.X, null))), /*#__PURE__*/React.createElement("div", {
+    className: "modal-body"
+  }, children), footer ? /*#__PURE__*/React.createElement("div", {
+    className: "modal-foot"
+  }, footer) : null));
+}
+
+/* ============================================================
+   Nuevo / editar carrete
+   ============================================================ */
+function SpoolForm({
+  spool,
+  onSave,
+  onClose
+}) {
+  const editing = !!spool;
+  const [pick, setPick] = useState("");
+  const [showList, setShowList] = useState(false);
+  const [form, setForm] = useState(() => ({
+    colorName: spool?.colorName || "",
+    hex: spool?.hex || "#3fa66a",
+    hex2: spool?.hex2 || "",
+    material: spool?.material || "PLA",
+    line: spool?.line || "",
+    code: spool?.code || "",
+    brand: spool?.brand || "Bambu Lab",
+    initialG: spool ? String(spool.initialG) : "1000",
+    pricePerKg: spool?.pricePerKg != null ? String(spool.pricePerKg) : "16990",
+    sealed: spool ? !!spool.sealed : true
+  }));
+  const set = (k, v) => setForm(f => ({
+    ...f,
+    [k]: v
+  }));
+  const matches = useMemo(() => {
+    const q = pick.trim().toLowerCase();
+    if (!q) return CATALOG.slice(0, 40);
+    return CATALOG.filter(f => (f.name + " " + f.family + " " + f.line + " " + (f.code || "")).toLowerCase().includes(q)).slice(0, 40);
+  }, [pick]);
+  const applyCatalog = f => {
+    setForm(prev => ({
+      ...prev,
+      colorName: f.name,
+      hex: f.color,
+      hex2: f.color2 || "",
+      material: f.family,
+      line: f.line || "",
+      code: f.code || "",
+      pricePerKg: f.priceCLP != null ? String(f.priceCLP) : prev.pricePerKg,
+      initialG: prev.initialG === "1000" ? String(weightToGrams(f.weight)) : prev.initialG
+    }));
+    setPick(f.name);
+    setShowList(false);
+  };
+  const initG = parseNum(form.initialG);
+  const valid = form.colorName.trim() && isFinite(initG) && initG > 0;
+  const submit = e => {
+    e.preventDefault();
+    if (!valid) return;
+    const price = parseNum(form.pricePerKg);
+    const base = {
+      colorName: form.colorName.trim(),
+      hex: form.hex || "#888888",
+      hex2: form.hex2.trim() || null,
+      material: form.material.trim() || "PLA",
+      line: form.line.trim(),
+      code: form.code.trim() || null,
+      brand: form.brand.trim() || "Bambu Lab",
+      initialG: roundG(initG),
+      pricePerKg: isFinite(price) ? price : null,
+      sealed: !!form.sealed
+    };
+    if (editing) {
+      onSave({
+        ...spool,
+        ...base
+      });
+    } else {
+      onSave({
+        id: uid("spool"),
+        ...base,
+        entries: [],
+        amsSlot: null,
+        archived: false,
+        createdAt: new Date().toISOString()
+      });
+    }
+    onClose();
+  };
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: editing ? "Editar carrete" : "Nuevo carrete",
+    onClose: onClose,
+    footer: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn btn-ghost",
+      onClick: onClose
+    }, "Cancelar"), /*#__PURE__*/React.createElement("button", {
+      type: "submit",
+      form: "spool-form",
+      className: "btn btn-primary",
+      disabled: !valid
+    }, editing ? "Guardar" : "Agregar carrete"))
+  }, /*#__PURE__*/React.createElement("form", {
+    id: "spool-form",
+    onSubmit: submit
+  }, !editing && /*#__PURE__*/React.createElement("div", {
+    className: "field picker"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "field-label"
+  }, "Buscar en cat\xE1logo Bambu ", /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "(opcional)")), /*#__PURE__*/React.createElement("div", {
+    className: "picker-input"
+  }, /*#__PURE__*/React.createElement(Icon.Search, {
+    className: "picker-icon"
+  }), /*#__PURE__*/React.createElement("input", {
+    value: pick,
+    placeholder: "Ej: Matte Black, PETG, 10101\u2026",
+    onChange: e => {
+      setPick(e.target.value);
+      setShowList(true);
+    },
+    onFocus: () => setShowList(true)
+  })), showList && /*#__PURE__*/React.createElement("div", {
+    className: "picker-list"
+  }, matches.length === 0 && /*#__PURE__*/React.createElement("div", {
+    className: "picker-empty"
+  }, "Sin coincidencias \u2014 escr\xEDbelo abajo a mano."), matches.map(f => /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    key: f.id,
+    className: "picker-item",
+    onClick: () => applyCatalog(f)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "picker-sw",
+    style: {
+      background: f.color2 ? `linear-gradient(135deg, ${f.color} 0 50%, ${f.color2} 50% 100%)` : f.color
+    }
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "picker-name"
+  }, f.name), /*#__PURE__*/React.createElement("span", {
+    className: "picker-meta"
+  }, f.family, " \xB7 ", f.line, f.code ? ` · ${f.code}` : ""))))), /*#__PURE__*/React.createElement("div", {
+    className: "form-grid"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Color / nombre"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: form.colorName,
+    onChange: e => set("colorName", e.target.value),
+    placeholder: "Ej: Matte Black"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Material"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: form.material,
+    onChange: e => set("material", e.target.value),
+    placeholder: "PLA, PETG, ABS\u2026",
+    list: "mat-list"
+  }), /*#__PURE__*/React.createElement("datalist", {
+    id: "mat-list"
+  }, ["PLA", "PETG", "PETG-HF", "ABS", "ASA", "TPU", "PA", "PC", "PLA-CF", "PETG-CF", "Support"].map(m => /*#__PURE__*/React.createElement("option", {
+    key: m,
+    value: m
+  })))), /*#__PURE__*/React.createElement(Field, {
+    label: "Color (hex)"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "color-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "color",
+    value: /^#[0-9a-f]{6}$/i.test(form.hex) ? form.hex : "#888888",
+    onChange: e => set("hex", e.target.value)
+  }), /*#__PURE__*/React.createElement("input", {
+    value: form.hex,
+    onChange: e => set("hex", e.target.value),
+    className: "mono"
+  }))), /*#__PURE__*/React.createElement(Field, {
+    label: "2\xBA color",
+    hint: "solo dual/m\xE1rmol"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "color-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "color",
+    value: /^#[0-9a-f]{6}$/i.test(form.hex2) ? form.hex2 : "#888888",
+    onChange: e => set("hex2", e.target.value)
+  }), /*#__PURE__*/React.createElement("input", {
+    value: form.hex2,
+    onChange: e => set("hex2", e.target.value),
+    className: "mono",
+    placeholder: "\u2014"
+  }))), /*#__PURE__*/React.createElement(Field, {
+    label: "Peso inicial (g)",
+    hint: "carrete Bambu = 1000 g"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: form.initialG,
+    onChange: e => set("initialG", e.target.value),
+    inputMode: "decimal",
+    className: "mono"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Precio por kg (CLP)",
+    hint: "para la calculadora"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: form.pricePerKg,
+    onChange: e => set("pricePerKg", e.target.value),
+    inputMode: "numeric",
+    className: "mono"
+  }))), /*#__PURE__*/React.createElement("label", {
+    className: "check"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: form.sealed,
+    onChange: e => set("sealed", e.target.checked)
+  }), /*#__PURE__*/React.createElement("span", null, "Carrete sellado (sin abrir)"))));
+}
+
+/* ============================================================
+   Registrar impresión (descontar gramos)
+   ============================================================ */
+function LogPrintModal({
+  spool,
+  onSave,
+  onClose
+}) {
+  const remaining = spoolRemaining(spool);
+  const [grams, setGrams] = useState("");
+  const [date, setDate] = useState(todayISO());
+  const [note, setNote] = useState("");
+  const g = parseNum(grams);
+  const over = isFinite(g) && g > remaining;
+  const valid = isFinite(g) && g > 0;
+  const submit = e => {
+    e.preventDefault();
+    if (!valid) return;
+    const entry = {
+      id: uid("e"),
+      date,
+      grams: roundG(g),
+      note: note.trim()
+    };
+    onSave(spool.id, entry);
+    onClose();
+  };
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Registrar impresi\xF3n",
+    onClose: onClose,
+    footer: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn btn-ghost",
+      onClick: onClose
+    }, "Cancelar"), /*#__PURE__*/React.createElement("button", {
+      type: "submit",
+      form: "log-form",
+      className: "btn btn-primary",
+      disabled: !valid
+    }, "Descontar"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "log-head"
+  }, /*#__PURE__*/React.createElement(Swatch, {
+    hex: spool.hex,
+    hex2: spool.hex2,
+    size: 40,
+    remaining: spoolPct(spool)
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "log-name"
+  }, spool.colorName), /*#__PURE__*/React.createElement("div", {
+    className: "muted small"
+  }, spool.material, spool.line ? ` · ${spool.line}` : "", " \xB7 quedan ", formatG(remaining)))), /*#__PURE__*/React.createElement("p", {
+    className: "tip"
+  }, /*#__PURE__*/React.createElement(Icon.Printer, null), " En Bambu Studio, al hacer ", /*#__PURE__*/React.createElement("b", null, "slice"), ", el panel muestra los gramos estimados. An\xF3talos aqu\xED."), /*#__PURE__*/React.createElement("form", {
+    id: "log-form",
+    onSubmit: submit
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "form-grid"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Gramos usados"
+  }, /*#__PURE__*/React.createElement("input", {
+    autoFocus: true,
+    value: grams,
+    onChange: e => setGrams(e.target.value),
+    inputMode: "decimal",
+    className: "mono",
+    placeholder: "0"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Fecha"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: date,
+    onChange: e => setDate(e.target.value)
+  }))), /*#__PURE__*/React.createElement(Field, {
+    label: "Nota (opcional)"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: note,
+    onChange: e => setNote(e.target.value),
+    placeholder: "Ej: soporte para c\xE1mara"
+  })), over && /*#__PURE__*/React.createElement("p", {
+    className: "warn"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " Son m\xE1s gramos de los que quedan (", formatG(remaining), "). Se dejar\xE1 el carrete en 0 g."), /*#__PURE__*/React.createElement("div", {
+    className: "quick-row"
+  }, [5, 10, 25, 50, 100].map(q => /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    key: q,
+    className: "chip",
+    onClick: () => setGrams(String(q))
+  }, q, " g")))));
+}
+
+/* ============================================================
+   Tarjeta de carrete
+   ============================================================ */
+function SpoolCard({
+  spool,
+  onLog,
+  onEdit,
+  onArchive,
+  onDelete,
+  onToggleSeal,
+  onRemoveEntry
+}) {
+  const [open, setOpen] = useState(false);
+  const rem = spoolRemaining(spool);
+  const pct = spoolPct(spool);
+  const value = spoolValue(spool);
+  const low = pct < 15;
+  const entries = (spool.entries || []).slice().reverse();
+  return /*#__PURE__*/React.createElement("div", {
+    className: "card" + (spool.archived ? " card--archived" : "")
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "card-main"
+  }, /*#__PURE__*/React.createElement(Swatch, {
+    hex: spool.hex,
+    hex2: spool.hex2,
+    size: 52,
+    remaining: pct,
+    title: spool.colorName
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "card-info"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "card-top"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "card-name"
+  }, spool.colorName), spool.amsSlot && /*#__PURE__*/React.createElement("span", {
+    className: "badge badge--ams"
+  }, spool.amsSlot), spool.sealed && /*#__PURE__*/React.createElement("span", {
+    className: "badge badge--seal"
+  }, /*#__PURE__*/React.createElement(Icon.Lock, null), " Sellado"), low && !spool.archived && /*#__PURE__*/React.createElement("span", {
+    className: "badge badge--low"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " Bajo")), /*#__PURE__*/React.createElement("div", {
+    className: "card-sub"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "tag",
+    style: {
+      "--tint": tintFor(spool.material)
+    }
+  }, spool.material), spool.line && /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, spool.line), spool.brand && spool.brand !== "Bambu Lab" && /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "\xB7 ", spool.brand)), /*#__PURE__*/React.createElement(Bar, {
+    pct: pct,
+    low: low
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "card-figs"
+  }, /*#__PURE__*/React.createElement("b", null, formatG(rem)), /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "/ ", formatKg(FULL_SPOOL_G), " \xB7 ", Math.round(pct), "%"), value != null && /*#__PURE__*/React.createElement("span", {
+    className: "card-value",
+    title: "Valor del filamento restante"
+  }, formatCLP(value))))), /*#__PURE__*/React.createElement("div", {
+    className: "card-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-sm btn-primary",
+    onClick: () => onLog(spool),
+    disabled: spool.archived
+  }, /*#__PURE__*/React.createElement(Icon.Printer, null), " Impresi\xF3n"), (spool.entries || []).length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-sm btn-ghost",
+    onClick: () => setOpen(o => !o)
+  }, entries.length, " usos ", /*#__PURE__*/React.createElement(Icon.Chevron, {
+    style: {
+      transform: open ? "rotate(180deg)" : "none"
+    }
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "card-actions-right"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn",
+    title: spool.sealed ? "Marcar abierto" : "Marcar sellado",
+    onClick: () => onToggleSeal(spool.id)
+  }, /*#__PURE__*/React.createElement(Icon.Lock, null)), /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn",
+    title: "Editar",
+    onClick: () => onEdit(spool)
+  }, /*#__PURE__*/React.createElement(Icon.Edit, null)), /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn",
+    title: spool.archived ? "Restaurar" : "Archivar",
+    onClick: () => onArchive(spool.id)
+  }, /*#__PURE__*/React.createElement(Icon.Archive, null)), /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn icon-btn--danger",
+    title: "Eliminar",
+    onClick: () => onDelete(spool)
+  }, /*#__PURE__*/React.createElement(Icon.Trash, null)))), open && /*#__PURE__*/React.createElement("div", {
+    className: "entries"
+  }, entries.map(e => /*#__PURE__*/React.createElement("div", {
+    key: e.id,
+    className: "entry"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "entry-date"
+  }, fmtDate(e.date)), /*#__PURE__*/React.createElement("span", {
+    className: "entry-g mono"
+  }, formatG(e.grams)), /*#__PURE__*/React.createElement("span", {
+    className: "entry-note muted"
+  }, e.note || ""), /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn icon-btn--sm",
+    title: "Quitar",
+    onClick: () => onRemoveEntry(spool.id, e.id)
+  }, /*#__PURE__*/React.createElement(Icon.X, null))))));
+}
+
+/* ============================================================
+   Vista: Carretes
+   ============================================================ */
+const SORT_OPTIONS = [{
+  id: "rem-desc",
+  label: "Más restante"
+}, {
+  id: "rem-asc",
+  label: "Menos restante"
+}, {
+  id: "material",
+  label: "Material"
+}, {
+  id: "name",
+  label: "Nombre (A–Z)"
+}, {
+  id: "recent",
+  label: "Más reciente"
+}];
+function sortSpools(list, sort) {
+  const arr = list.slice();
+  switch (sort) {
+    case "rem-asc":
+      return arr.sort((a, b) => spoolRemaining(a) - spoolRemaining(b));
+    case "material":
+      return arr.sort((a, b) => (a.material || "").localeCompare(b.material || "", "es") || spoolRemaining(b) - spoolRemaining(a));
+    case "name":
+      return arr.sort((a, b) => (a.colorName || "").localeCompare(b.colorName || "", "es"));
+    case "recent":
+      return arr.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    case "rem-desc":
+    default:
+      return arr.sort((a, b) => spoolRemaining(b) - spoolRemaining(a));
+  }
+}
+function CarretesView({
+  spools,
+  actions,
+  query,
+  setQuery
+}) {
+  const [material, setMaterial] = useState("");
+  const [sort, setSort] = useLocal("filamentos_v2_sort", "rem-desc");
+  const [showArchived, setShowArchived] = useState(false);
+  const active = useMemo(() => spools.filter(s => !s.archived), [spools]);
+  const materials = useMemo(() => Array.from(new Set(active.map(s => s.material))).sort(), [active]);
+  const totalRemaining = active.reduce((s, x) => s + spoolRemaining(x), 0);
+  const totalValue = active.reduce((s, x) => s + (spoolValue(x) || 0), 0);
+  const inAms = active.filter(s => s.amsSlot).length;
+  const lowCount = active.filter(s => spoolPct(s) < 15).length;
+  const visible = useMemo(() => {
+    const src = showArchived ? spools.filter(s => s.archived) : active;
+    const needle = (query || "").trim().toLowerCase();
+    const filtered = src.filter(s => !material || s.material === material).filter(s => !needle || (s.colorName + " " + s.material + " " + s.line).toLowerCase().includes(needle));
+    return sortSpools(filtered, sort);
+  }, [spools, active, showArchived, query, material, sort]);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "view"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "stats"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, active.length), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "carretes")), /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, formatKg(totalRemaining)), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "restante")), /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, formatCLP(totalValue)), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "en filamento")), /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, inAms), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "en AMS")), /*#__PURE__*/React.createElement("div", {
+    className: "stat" + (lowCount ? " stat--warn" : "")
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, lowCount), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "bajos"))), /*#__PURE__*/React.createElement("div", {
+    className: "toolbar"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "search"
+  }, /*#__PURE__*/React.createElement(Icon.Search, null), /*#__PURE__*/React.createElement("input", {
+    value: query,
+    onChange: e => setQuery(e.target.value),
+    placeholder: "Buscar color o material\u2026"
+  }), query ? /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn icon-btn--sm",
+    title: "Limpiar",
+    onClick: () => setQuery("")
+  }, /*#__PURE__*/React.createElement(Icon.X, null)) : null), /*#__PURE__*/React.createElement("select", {
+    value: material,
+    onChange: e => setMaterial(e.target.value),
+    title: "Filtrar por material"
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Todos los materiales"), materials.map(m => /*#__PURE__*/React.createElement("option", {
+    key: m,
+    value: m
+  }, m))), /*#__PURE__*/React.createElement("select", {
+    value: sort,
+    onChange: e => setSort(e.target.value),
+    title: "Ordenar por"
+  }, SORT_OPTIONS.map(o => /*#__PURE__*/React.createElement("option", {
+    key: o.id,
+    value: o.id
+  }, "Orden: ", o.label))), /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-ghost" + (showArchived ? " is-on" : ""),
+    onClick: () => setShowArchived(v => !v)
+  }, /*#__PURE__*/React.createElement(Icon.Archive, null), " ", showArchived ? "Ver activos" : "Archivados")), visible.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "empty"
+  }, /*#__PURE__*/React.createElement(Icon.Spool, null), /*#__PURE__*/React.createElement("p", null, showArchived ? "No hay carretes archivados." : "Sin carretes todavía."), !showArchived && /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-primary",
+    onClick: actions.newSpool
+  }, /*#__PURE__*/React.createElement(Icon.Plus, null), " Agregar carrete")) : /*#__PURE__*/React.createElement("div", {
+    className: "cards"
+  }, visible.map(s => /*#__PURE__*/React.createElement(SpoolCard, {
+    key: s.id,
+    spool: s,
+    onLog: actions.log,
+    onEdit: actions.edit,
+    onArchive: actions.archive,
+    onDelete: actions.remove,
+    onToggleSeal: actions.toggleSeal,
+    onRemoveEntry: actions.removeEntry
+  }))));
+}
+
+/* ============================================================
+   Vista: AMS
+   ============================================================ */
+function AMSView({
+  spools,
+  settings,
+  setSettings,
+  onAssign
+}) {
+  const units = Math.max(1, Math.min(4, settings.amsUnits || 1));
+  const bySlot = useMemo(() => {
+    const m = new Map();
+    spools.forEach(s => {
+      if (s.amsSlot && !s.archived) m.set(s.amsSlot, s);
+    });
+    return m;
+  }, [spools]);
+  const setUnits = n => setSettings(s => ({
+    ...s,
+    amsUnits: n
+  }));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "view"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ams-head"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Asigna cada carrete a un slot de tu AMS para saber qu\xE9 tienes cargado."), /*#__PURE__*/React.createElement("label", {
+    className: "ams-units"
+  }, "Unidades AMS:", /*#__PURE__*/React.createElement("select", {
+    value: units,
+    onChange: e => setUnits(Number(e.target.value))
+  }, [1, 2, 3, 4].map(n => /*#__PURE__*/React.createElement("option", {
+    key: n,
+    value: n
+  }, n))))), UNIT_LABELS.slice(0, units).map(u => /*#__PURE__*/React.createElement("div", {
+    key: u,
+    className: "ams-unit"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "ams-unit-title"
+  }, "AMS ", u), /*#__PURE__*/React.createElement("div", {
+    className: "ams-slots"
+  }, Array.from({
+    length: SLOTS_PER_UNIT
+  }, (_, i) => {
+    const slot = `${u}${i + 1}`;
+    const sp = bySlot.get(slot);
+    return /*#__PURE__*/React.createElement("button", {
+      key: slot,
+      className: "ams-slot" + (sp ? " is-filled" : ""),
+      onClick: () => onAssign(slot)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "ams-slot-id"
+    }, slot), sp ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Swatch, {
+      hex: sp.hex,
+      hex2: sp.hex2,
+      size: 40,
+      remaining: spoolPct(sp)
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "ams-slot-name"
+    }, sp.colorName), /*#__PURE__*/React.createElement("span", {
+      className: "muted small"
+    }, sp.material, " \xB7 ", formatG(spoolRemaining(sp)))) : /*#__PURE__*/React.createElement("span", {
+      className: "ams-slot-empty"
+    }, /*#__PURE__*/React.createElement(Icon.Plus, null), " vac\xEDo"));
+  })))));
+}
+function AssignModal({
+  slot,
+  spools,
+  onPick,
+  onClose
+}) {
+  const candidates = spools.filter(s => !s.archived).sort((a, b) => (a.amsSlot === slot ? -1 : 1) - (b.amsSlot === slot ? -1 : 1) || spoolRemaining(b) - spoolRemaining(a));
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: `Slot ${slot}`,
+    onClose: onClose
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "assign-item assign-clear",
+    onClick: () => {
+      onPick(slot, null);
+      onClose();
+    }
+  }, /*#__PURE__*/React.createElement(Icon.X, null), " Dejar vac\xEDo"), /*#__PURE__*/React.createElement("div", {
+    className: "assign-list"
+  }, candidates.map(s => /*#__PURE__*/React.createElement("button", {
+    key: s.id,
+    className: "assign-item" + (s.amsSlot === slot ? " is-current" : ""),
+    onClick: () => {
+      onPick(slot, s.id);
+      onClose();
+    }
+  }, /*#__PURE__*/React.createElement(Swatch, {
+    hex: s.hex,
+    hex2: s.hex2,
+    size: 34,
+    remaining: spoolPct(s)
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "assign-name"
+  }, s.colorName), /*#__PURE__*/React.createElement("span", {
+    className: "muted small"
+  }, s.material, " \xB7 ", formatG(spoolRemaining(s))), s.amsSlot && s.amsSlot !== slot && /*#__PURE__*/React.createElement("span", {
+    className: "badge badge--ams"
+  }, s.amsSlot)))));
+}
+
+/* ============================================================
+   Vista: Calculadora
+   ============================================================ */
+function CalcView({
+  calc,
+  setCalc,
+  spools
+}) {
+  const set = (k, v) => setCalc(c => ({
+    ...c,
+    [k]: v
+  }));
+  const n = (v, f = 0) => {
+    const x = parseNum(v);
+    return isFinite(x) ? x : f;
+  };
+  const grams = n(calc.grams);
+  const pricePerKg = n(calc.pricePerKg);
+  const timeH = n(calc.printHours) + n(calc.printMinutes) / 60;
+  const laborH = n(calc.laborHours) + n(calc.laborMinutes) / 60;
+  const filamentCost = grams / 1000 * pricePerKg;
+  const energyCost = n(calc.printerWatts) / 1000 * timeH * n(calc.kwhCost);
+  const wearCost = n(calc.wearPerHour) * timeH;
+  const laborCost = laborH * n(calc.laborRate);
+  const baseCost = filamentCost + energyCost + wearCost + laborCost + n(calc.postProcessing) + n(calc.packaging);
+  const failureCost = baseCost * (n(calc.failureRatePct) / 100);
+  const totalCost = baseCost + failureCost;
+  const m = n(calc.marginPct) / 100;
+  const priceNoIva = calc.marginMode === "margin" ? m < 1 ? totalCost / (1 - m) : totalCost : totalCost * (1 + m);
+  const price = calc.includeIva ? priceNoIva * (1 + n(calc.ivaPct) / 100) : priceNoIva;
+  const profit = priceNoIva - totalCost;
+  const filamentOptions = useMemo(() => {
+    const seen = new Map();
+    spools.filter(s => !s.archived && s.pricePerKg).forEach(s => {
+      const key = `${s.colorName}__${s.pricePerKg}`;
+      if (!seen.has(key)) seen.set(key, s);
+    });
+    return Array.from(seen.values());
+  }, [spools]);
+  const rows = [["Filamento", filamentCost], ["Energía", energyCost], ["Desgaste máquina", wearCost], ["Mano de obra", laborCost], ["Post-proceso", n(calc.postProcessing)], ["Empaque", n(calc.packaging)], ["Margen fallos", failureCost]];
+  return /*#__PURE__*/React.createElement("div", {
+    className: "view calc-view"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "calc-grid"
+  }, /*#__PURE__*/React.createElement("section", {
+    className: "panel"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "panel-title"
+  }, "Impresi\xF3n"), filamentOptions.length > 0 && /*#__PURE__*/React.createElement(Field, {
+    label: "Usar precio de un carrete"
+  }, /*#__PURE__*/React.createElement("select", {
+    value: "",
+    onChange: e => {
+      const s = filamentOptions.find(x => x.id === e.target.value);
+      if (s) set("pricePerKg", s.pricePerKg);
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u2014 elegir \u2014"), filamentOptions.map(s => /*#__PURE__*/React.createElement("option", {
+    key: s.id,
+    value: s.id
+  }, s.colorName, " (", formatCLP(s.pricePerKg), "/kg)")))), /*#__PURE__*/React.createElement("div", {
+    className: "form-grid"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Gramos"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "decimal",
+    value: calc.grams,
+    onChange: e => set("grams", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Precio filamento /kg"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.pricePerKg,
+    onChange: e => set("pricePerKg", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Horas"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.printHours,
+    onChange: e => set("printHours", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Minutos"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.printMinutes,
+    onChange: e => set("printMinutes", e.target.value)
+  })))), /*#__PURE__*/React.createElement("section", {
+    className: "panel"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "panel-title"
+  }, "Costos operativos"), /*#__PURE__*/React.createElement("div", {
+    className: "form-grid"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Consumo (W)"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.printerWatts,
+    onChange: e => set("printerWatts", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Costo kWh"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.kwhCost,
+    onChange: e => set("kwhCost", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Desgaste /hora"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.wearPerHour,
+    onChange: e => set("wearPerHour", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Fallos (%)"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.failureRatePct,
+    onChange: e => set("failureRatePct", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Mano obra h"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.laborHours,
+    onChange: e => set("laborHours", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Mano obra min"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.laborMinutes,
+    onChange: e => set("laborMinutes", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Valor hora obra"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.laborRate,
+    onChange: e => set("laborRate", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Post-proceso"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.postProcessing,
+    onChange: e => set("postProcessing", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Empaque"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.packaging,
+    onChange: e => set("packaging", e.target.value)
+  })))), /*#__PURE__*/React.createElement("section", {
+    className: "panel"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "panel-title"
+  }, "Precio"), /*#__PURE__*/React.createElement("div", {
+    className: "form-grid"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Margen (%)"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "mono",
+    inputMode: "numeric",
+    value: calc.marginPct,
+    onChange: e => set("marginPct", e.target.value)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Modo"
+  }, /*#__PURE__*/React.createElement("select", {
+    value: calc.marginMode,
+    onChange: e => set("marginMode", e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "markup"
+  }, "Recargo sobre costo"), /*#__PURE__*/React.createElement("option", {
+    value: "margin"
+  }, "Margen sobre precio")))), /*#__PURE__*/React.createElement("label", {
+    className: "check"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: calc.includeIva,
+    onChange: e => set("includeIva", e.target.checked)
+  }), /*#__PURE__*/React.createElement("span", null, "Incluir IVA (", n(calc.ivaPct), "%)"))), /*#__PURE__*/React.createElement("section", {
+    className: "panel panel--result"
+  }, /*#__PURE__*/React.createElement("h3", {
+    className: "panel-title"
+  }, "Resumen"), /*#__PURE__*/React.createElement("div", {
+    className: "breakdown"
+  }, rows.map(([label, val]) => /*#__PURE__*/React.createElement("div", {
+    className: "brk",
+    key: label
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, label), /*#__PURE__*/React.createElement("span", {
+    className: "mono"
+  }, formatCLP(val)))), /*#__PURE__*/React.createElement("div", {
+    className: "brk brk--total"
+  }, /*#__PURE__*/React.createElement("span", null, "Costo total"), /*#__PURE__*/React.createElement("span", {
+    className: "mono"
+  }, formatCLP(totalCost))), /*#__PURE__*/React.createElement("div", {
+    className: "brk"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Ganancia"), /*#__PURE__*/React.createElement("span", {
+    className: "mono"
+  }, formatCLP(profit)))), /*#__PURE__*/React.createElement("div", {
+    className: "price-box"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Precio sugerido"), /*#__PURE__*/React.createElement("span", {
+    className: "price"
+  }, formatCLP(price)), calc.includeIva && /*#__PURE__*/React.createElement("span", {
+    className: "muted small"
+  }, "IVA incluido")))));
+}
+
+/* ============================================================
+   Migración desde backup v1
+   ============================================================ */
+function migrateV1(d) {
+  const customs = d.customs && Array.isArray(d.customs.items) ? d.customs.items : [];
+  const customsById = new Map(customs.map(c => [c.id, c]));
+  const resolve = id => CATALOG_BY_ID.get(id) || customsById.get(id) || null;
+  const out = [];
+  const oldSpools = d.spools && Array.isArray(d.spools.items) ? d.spools.items : [];
+  oldSpools.forEach(s => {
+    const f = resolve(s.filamentId) || {};
+    let slot = null;
+    const nSlot = Number(s.amsSlot);
+    if (isFinite(nSlot) && nSlot >= 1 && nSlot <= 4) slot = "A" + nSlot;
+    out.push({
+      id: s.id || uid("spool"),
+      colorName: f.name || s.label || "Filamento",
+      hex: f.color || "#888888",
+      hex2: f.color2 || null,
+      material: f.family || "PLA",
+      line: f.line || "",
+      code: f.code || null,
+      brand: "Bambu Lab",
+      initialG: roundG(Number(s.initialG) || weightToGrams(f.weight)),
+      entries: (s.entries || []).map(e => ({
+        id: e.id || uid("e"),
+        date: e.date || todayISO(),
+        grams: roundG(Number(e.grams) || 0),
+        note: e.note || ""
+      })),
+      amsSlot: slot,
+      sealed: !!s.sealed,
+      archived: !!s.archived,
+      pricePerKg: f.priceCLP != null ? f.priceCLP : null,
+      createdAt: s.createdAt || new Date().toISOString()
+    });
+  });
+
+  // Asegura slots AMS únicos (el primero gana)
+  const used = new Set();
+  out.forEach(s => {
+    if (s.amsSlot) {
+      if (used.has(s.amsSlot)) s.amsSlot = null;else used.add(s.amsSlot);
+    }
+  });
+
+  // inventario simple → carretes sellados llenos
+  const inv = d.inventory && typeof d.inventory === "object" ? d.inventory : {};
+  Object.entries(inv).forEach(([id, v]) => {
+    const qty = typeof v === "number" ? v : v && Number(v.qty) || 0;
+    const f = resolve(id);
+    if (!f || qty <= 0) return;
+    for (let i = 0; i < Math.min(qty, 50); i++) {
+      out.push({
+        id: uid("spool"),
+        colorName: f.name,
+        hex: f.color,
+        hex2: f.color2 || null,
+        material: f.family,
+        line: f.line || "",
+        code: f.code || null,
+        brand: "Bambu Lab",
+        initialG: weightToGrams(f.weight),
+        entries: [],
+        amsSlot: null,
+        sealed: true,
+        archived: false,
+        pricePerKg: f.priceCLP != null ? f.priceCLP : null,
+        createdAt: new Date().toISOString()
+      });
+    }
+  });
+  return out;
+}
+
+/* ============================================================
+   App
+   ============================================================ */
+/* ============================================================
+   Paleta: solo los colores que tengo (acceso rápido)
+   ============================================================ */
+function ownedColors(spools) {
+  const map = new Map();
+  spools.filter(s => !s.archived).forEach(s => {
+    const key = `${s.material}||${s.colorName}||${s.hex}||${s.hex2 || ""}`;
+    let e = map.get(key);
+    if (!e) {
+      e = {
+        key,
+        colorName: s.colorName,
+        hex: s.hex,
+        hex2: s.hex2 || null,
+        material: s.material,
+        count: 0,
+        sealed: 0,
+        totalRemaining: 0
+      };
+      map.set(key, e);
+    }
+    e.count += 1;
+    if (s.sealed) e.sealed += 1;
+    e.totalRemaining += spoolRemaining(s);
+  });
+  return Array.from(map.values()).sort((a, b) => b.totalRemaining - a.totalRemaining);
+}
+function PaletteModal({
+  spools,
+  onPick,
+  onClose
+}) {
+  const colors = useMemo(() => ownedColors(spools), [spools]);
+  const totalG = colors.reduce((s, c) => s + c.totalRemaining, 0);
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Mis colores",
+    wide: true,
+    onClose: onClose,
+    footer: /*#__PURE__*/React.createElement("span", {
+      className: "muted small"
+    }, colors.length, " color(es) \xB7 ", formatKg(totalG), " en total")
+  }, colors.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "empty"
+  }, /*#__PURE__*/React.createElement(Icon.Palette, null), /*#__PURE__*/React.createElement("p", null, "A\xFAn no tienes colores. Agrega un carrete.")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+    className: "tip"
+  }, /*#__PURE__*/React.createElement(Icon.Palette, null), " Toca un color para ver tus carretes de ese tono."), /*#__PURE__*/React.createElement("div", {
+    className: "pal-grid"
+  }, colors.map(c => {
+    const bg = c.hex2 ? `linear-gradient(135deg, ${c.hex} 0 50%, ${c.hex2} 50% 100%)` : c.hex;
+    const low = c.totalRemaining < 150;
+    return /*#__PURE__*/React.createElement("button", {
+      key: c.key,
+      className: "pal-chip",
+      title: `Ver ${c.colorName}`,
+      onClick: () => onPick(c.colorName)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "pal-sw",
+      style: {
+        background: bg
+      }
+    }, c.sealed > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "pal-seal",
+      title: "incluye sellados"
+    }, /*#__PURE__*/React.createElement(Icon.Lock, null))), /*#__PURE__*/React.createElement("span", {
+      className: "pal-name"
+    }, c.colorName), /*#__PURE__*/React.createElement("span", {
+      className: "tag",
+      style: {
+        "--tint": tintFor(c.material)
+      }
+    }, c.material), /*#__PURE__*/React.createElement("span", {
+      className: "pal-g mono" + (low ? " is-low" : "")
+    }, formatG(c.totalRemaining), c.count > 1 ? ` · ×${c.count}` : ""));
+  }))));
+}
+function App() {
+  const [spools, setSpools] = useLocal(SPOOLS_KEY, []);
+  const [settings, setSettings] = useLocal(SETTINGS_KEY, SETTINGS_DEFAULTS);
+  const [calc, setCalc] = useLocal(CALC_KEY, CALC_DEFAULTS);
+  const [view, setView] = useState("carretes");
+  const [search, setSearch] = useState("");
+  const [modal, setModal] = useState(null); // {type, ...}
+  const [menuOpen, setMenuOpen] = useState(false);
+  const fileRef = useRef(null);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", settings.theme || "dark");
+  }, [settings.theme]);
+
+  // ---- mutaciones de carretes ----
+  const upsertSpool = sp => setSpools(list => {
+    const i = list.findIndex(x => x.id === sp.id);
+    if (i === -1) return [sp, ...list];
+    const copy = list.slice();
+    copy[i] = sp;
+    return copy;
+  });
+  const addEntry = (id, entry) => setSpools(list => list.map(s => s.id === id ? {
+    ...s,
+    sealed: false,
+    entries: [...(s.entries || []), entry]
+  } : s));
+  const removeEntry = (id, entryId) => setSpools(list => list.map(s => s.id === id ? {
+    ...s,
+    entries: (s.entries || []).filter(e => e.id !== entryId)
+  } : s));
+  const toggleSeal = id => setSpools(list => list.map(s => s.id === id ? {
+    ...s,
+    sealed: !s.sealed
+  } : s));
+  const archive = id => setSpools(list => list.map(s => s.id === id ? {
+    ...s,
+    archived: !s.archived,
+    amsSlot: s.archived ? s.amsSlot : null
+  } : s));
+  const remove = sp => {
+    if (!window.confirm(`¿Eliminar el carrete "${sp.colorName}"? Esto no se puede deshacer.`)) return;
+    setSpools(list => list.filter(s => s.id !== sp.id));
+  };
+  const assign = (slot, spoolId) => setSpools(list => list.map(s => {
+    if (s.id === spoolId) return {
+      ...s,
+      amsSlot: slot
+    };
+    if (s.amsSlot === slot) return {
+      ...s,
+      amsSlot: null
+    }; // libera al ocupante anterior
+    return s;
+  }));
+  const actions = {
+    newSpool: () => setModal({
+      type: "spool"
+    }),
+    edit: sp => setModal({
+      type: "spool",
+      spool: sp
+    }),
+    log: sp => setModal({
+      type: "log",
+      spool: sp
+    }),
+    archive,
+    remove,
+    toggleSeal,
+    removeEntry
+  };
+
+  // ---- export / import ----
+  const exportData = () => {
+    const payload = {
+      app: "filamentos",
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: {
+        spools,
+        settings,
+        calc
+      }
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json"
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `filamentos-backup-${todayISO()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setMenuOpen(false);
+  };
+  const importData = file => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const d = parsed && parsed.data ? parsed.data : parsed;
+        if (!d || typeof d !== "object") throw new Error("Formato inválido");
+        let newSpools,
+          migrated = false;
+        if (Array.isArray(d.spools)) {
+          newSpools = d.spools; // backup v2
+        } else if (d.inventory || d.spools && d.spools.items || d.customs) {
+          newSpools = migrateV1(d);
+          migrated = true; // backup v1
+        } else {
+          throw new Error("El archivo no contiene datos de Filamentos");
+        }
+        const msg = migrated ? `Se migrarán ${newSpools.length} carrete(s) desde tu backup anterior y se reemplazará el stock actual. ¿Continuar?` : "Esto reemplazará tu stock actual con el del archivo. ¿Continuar?";
+        if (!window.confirm(msg)) return;
+        setSpools(newSpools);
+        if (d.settings && typeof d.settings === "object") setSettings(prev => ({
+          ...prev,
+          ...d.settings
+        }));
+        if (d.calc && typeof d.calc === "object") setCalc(prev => ({
+          ...prev,
+          ...d.calc
+        }));
+        window.alert(migrated ? `Migración lista: ${newSpools.length} carrete(s) importados.` : "Datos importados correctamente.");
+      } catch (err) {
+        window.alert("No se pudo importar: " + (err && err.message ? err.message : "archivo inválido"));
+      }
+    };
+    reader.onerror = () => window.alert("No se pudo leer el archivo.");
+    reader.readAsText(file);
+  };
+  const toggleTheme = () => setSettings(s => ({
+    ...s,
+    theme: s.theme === "dark" ? "light" : "dark"
+  }));
+  const NAV = [{
+    id: "carretes",
+    label: "Carretes",
+    Icon: Icon.Spool
+  }, {
+    id: "ams",
+    label: "AMS",
+    Icon: Icon.Ams
+  }, {
+    id: "calc",
+    label: "Calculadora",
+    Icon: Icon.Calc
+  }];
+  return /*#__PURE__*/React.createElement("div", {
+    className: "app"
+  }, /*#__PURE__*/React.createElement("header", {
+    className: "topbar"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "brand"
+  }, /*#__PURE__*/React.createElement("img", {
+    src: "logo.png",
+    alt: "",
+    className: "brand-logo",
+    onError: e => {
+      e.target.style.display = "none";
+    }
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "brand-name"
+  }, "Filamentos")), /*#__PURE__*/React.createElement("nav", {
+    className: "nav nav--top"
+  }, NAV.map(it => /*#__PURE__*/React.createElement("button", {
+    key: it.id,
+    className: "nav-btn" + (view === it.id ? " is-active" : ""),
+    onClick: () => setView(it.id)
+  }, /*#__PURE__*/React.createElement(it.Icon, null), " ", /*#__PURE__*/React.createElement("span", null, it.label)))), /*#__PURE__*/React.createElement("div", {
+    className: "topbar-right"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-primary btn-add",
+    onClick: actions.newSpool
+  }, /*#__PURE__*/React.createElement(Icon.Plus, null), " ", /*#__PURE__*/React.createElement("span", null, "Carrete")), /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn",
+    onClick: () => setModal({
+      type: "palette"
+    }),
+    title: "Mis colores"
+  }, /*#__PURE__*/React.createElement(Icon.Palette, null)), /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn",
+    onClick: toggleTheme,
+    title: "Tema"
+  }, settings.theme === "dark" ? /*#__PURE__*/React.createElement(Icon.Sun, null) : /*#__PURE__*/React.createElement(Icon.Moon, null)), /*#__PURE__*/React.createElement("div", {
+    className: "menu-wrap"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn",
+    onClick: () => setMenuOpen(o => !o),
+    title: "Men\xFA"
+  }, /*#__PURE__*/React.createElement(Icon.Menu, null)), menuOpen && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "menu-backdrop",
+    onClick: () => setMenuOpen(false)
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "menu"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "menu-item",
+    onClick: exportData
+  }, /*#__PURE__*/React.createElement(Icon.Download, null), " Exportar backup"), /*#__PURE__*/React.createElement("button", {
+    className: "menu-item",
+    onClick: () => {
+      fileRef.current && fileRef.current.click();
+      setMenuOpen(false);
+    }
+  }, /*#__PURE__*/React.createElement(Icon.Upload, null), " Importar / migrar")))), /*#__PURE__*/React.createElement("input", {
+    ref: fileRef,
+    type: "file",
+    accept: "application/json,.json",
+    hidden: true,
+    onChange: e => {
+      const f = e.target.files && e.target.files[0];
+      if (f) importData(f);
+      e.target.value = "";
+    }
+  }))), /*#__PURE__*/React.createElement("main", {
+    className: "content"
+  }, view === "carretes" && /*#__PURE__*/React.createElement(CarretesView, {
+    spools: spools,
+    actions: actions,
+    query: search,
+    setQuery: setSearch
+  }), view === "ams" && /*#__PURE__*/React.createElement(AMSView, {
+    spools: spools,
+    settings: settings,
+    setSettings: setSettings,
+    onAssign: slot => setModal({
+      type: "assign",
+      slot
+    })
+  }), view === "calc" && /*#__PURE__*/React.createElement(CalcView, {
+    calc: calc,
+    setCalc: setCalc,
+    spools: spools
+  })), /*#__PURE__*/React.createElement("nav", {
+    className: "nav nav--bottom"
+  }, NAV.map(it => /*#__PURE__*/React.createElement("button", {
+    key: it.id,
+    className: "nav-btn" + (view === it.id ? " is-active" : ""),
+    onClick: () => setView(it.id)
+  }, /*#__PURE__*/React.createElement(it.Icon, null), " ", /*#__PURE__*/React.createElement("span", null, it.label)))), /*#__PURE__*/React.createElement("button", {
+    className: "fab",
+    onClick: actions.newSpool,
+    title: "Nuevo carrete"
+  }, /*#__PURE__*/React.createElement(Icon.Plus, null)), modal?.type === "spool" && /*#__PURE__*/React.createElement(SpoolForm, {
+    spool: modal.spool,
+    onSave: upsertSpool,
+    onClose: () => setModal(null)
+  }), modal?.type === "log" && /*#__PURE__*/React.createElement(LogPrintModal, {
+    spool: spools.find(s => s.id === modal.spool.id) || modal.spool,
+    onSave: addEntry,
+    onClose: () => setModal(null)
+  }), modal?.type === "assign" && /*#__PURE__*/React.createElement(AssignModal, {
+    slot: modal.slot,
+    spools: spools,
+    onPick: assign,
+    onClose: () => setModal(null)
+  }), modal?.type === "palette" && /*#__PURE__*/React.createElement(PaletteModal, {
+    spools: spools,
+    onClose: () => setModal(null),
+    onPick: name => {
+      setSearch(name);
+      setView("carretes");
+      setModal(null);
+    }
+  }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(/*#__PURE__*/React.createElement(App, null));
