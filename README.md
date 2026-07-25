@@ -1,21 +1,53 @@
-Filamentos
-  
-  Inventario web para gestionar tus carretes de filamento de impresión 3D, con soporte nativo para el catálogo de Bambu Lab.
+# Filamentos
 
-  Características
+App web para llevar el stock de filamento de impresión 3D (enfocada en Bambu Lab), en español de Chile.
+Sin backend ni cuentas: todo vive en el `localStorage` de tu navegador.
 
-  - 📦 Gestión de spools: registra carretes con código de 5 dígitos de Bambu Lab y obtén automáticamente familia, color, temperaturas y acabado.
-  - 🎨 Swatches reales: visualización por color con forma de carrete y porcentaje restante.
-  - 🗂️  Catálogo completo: navega líneas PLA Basic, Matte, CF, PETG, ABS, TPU y más, con conteo de spools por subcategoría.
-  - 🎰 Filtro por slot AMS: agrupa y filtra por slot del Bambu AMS para planificar impresiones multicolor.
-  - 📊 Ordenamiento y vistas plegables: organiza spools por color, familia, uso o restante.
-  - 🗄️  Archivar/desarchivar: oculta spools agotados sin perder el historial.
-  - ⚡ 100% estático: corre como SPA en GitHub Pages, sin backend ni build step.
+## Qué hace
 
-  Stack
+- **Carretes**: cada carrete físico es un registro con color, material, peso inicial y precio por kilo.
+  Al imprimir registras los gramos usados, la app los descuenta y guarda el historial.
+- **Valor del stock**: cuánto dinero tienes en filamento, proporcional a lo que queda en cada carrete.
+- **Mis colores**: paleta rápida con solo los colores que tienes, agrupando los carretes repetidos.
+- **AMS**: hasta 4 unidades × 4 slots para saber qué carrete está cargado en cada posición.
+- **Calculadora**: costo y precio de venta de una impresión (filamento, energía, desgaste, mano de obra,
+  margen por fallos), con recargo o margen e IVA opcional.
+- **Buscar, filtrar, ordenar y archivar** carretes; los sellados se marcan aparte.
+- **Backup**: exporta e importa un JSON con todo. También migra backups de la v1.
 
-  HTML + React (UMD) + Babel standalone + CSS vanilla. Todo el catálogo de Bambu Lab vive embebido en index.html.
+El catálogo Bambu Lab viene incluido como *referencia* para llenar rápido un carrete nuevo
+(color, temperaturas, precio); no es inventario por sí mismo.
 
-  Uso
-  
-  Abre index.html localmente o visita la versión publicada en GitHub Pages.
+## Uso
+
+Abre `index.html` en el navegador o visita la versión publicada en GitHub Pages.
+Funciona sin conexión: React va vendorizado en `vendor/` y no hay llamadas a ningún servidor.
+
+## Desarrollo
+
+No hay npm, ni bundler, ni dependencias que instalar. El único paso extra es compilar el JSX:
+
+```sh
+./build.sh          # app.jsx  ->  app.js
+```
+
+- Edita **`app.jsx`** (todos los componentes) o `styles.css`, corre `./build.sh` y recarga.
+- `app.js` es generado: no lo edites a mano, y commitéalo junto con `app.jsx`.
+- `build.sh` tarda menos de un segundo y no necesita instalar nada: usa Babel sobre Node si lo tienes,
+  y si no sobre el JavaScriptCore que ya trae macOS. Babel queda cacheado en `.build-cache/` (ignorado por git).
+- Para probar, abre `index.html` directo (`file://`) o levanta `python3 -m http.server`.
+
+## Archivos
+
+| Archivo | Qué es |
+| --- | --- |
+| `index.html` | Shell de la página + catálogo Bambu Lab (`window.FILAMENT_DATA`) |
+| `app.jsx` | Código fuente de la app (React + JSX) |
+| `app.js` | Compilado de `app.jsx`; es lo que carga el navegador |
+| `styles.css` | Estilos, con tokens de tema claro/oscuro |
+| `vendor/` | React y ReactDOM (UMD) servidos desde el mismo origen |
+| `build.sh` | Compilador JSX → JS |
+
+## Stack
+
+HTML + React 18 (UMD) + CSS vanilla. 100% estático, se publica tal cual en GitHub Pages.

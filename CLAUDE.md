@@ -4,29 +4,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Filamentos: a static single-page app to track 3D-printing filament stock (Bambu Lab focused), in Spanish (Chile). No backend, no build step, no package.json — a single `index.html` pulls React 18 (UMD), ReactDOM and Babel Standalone from the unpkg CDN and compiles an inline JSX `<script type="text/babel">` block in the browser on every load.
+Filamentos: a static single-page app to track 3D-printing filament stock (Bambu Lab focused), in Spanish (Chile). No backend, no package.json, no npm — React 18 (UMD) is vendored in `vendor/` and the app is a single JSX file (`app.jsx`) compiled ahead of time to `app.js`.
 
-This is the **v2 rewrite**: a deliberate simplification down to a single data model (physical spools). The old v1 (two overlapping ownership models, ~3200-line `index.html`) was replaced on 2026-07-04.
+This is the **v2 rewrite**: a deliberate simplification down to a single data model (physical spools). The old v1 (two overlapping ownership models, ~3200-line `index.html`) was replaced on 2026-07-04. On 2026-07-24 Babel Standalone was removed from the runtime (it was 3 MB compiled in the browser on every load) in favour of the `build.sh` step below.
 
 ## Running / developing
 
-There is no build or test tooling. To develop:
-- Open `index.html` directly (`file://`) or serve the directory with any static server (e.g. `python3 -m http.server`) — both work since there's no bundler and no CORS-sensitive fetches for app code.
-- Edit `index.html` / `styles.css` and reload; Babel recompiles the JSX client-side each load.
+```sh
+./build.sh          # app.jsx -> app.js   (obligatorio tras editar app.jsx)
+```
+
+- Edit `app.jsx` (all components) or `styles.css`, run `./build.sh`, reload. **`index.html` loads `app.js`, not `app.jsx`** — forgetting the build means the page silently keeps the old behaviour.
+- `app.js` is generated but **committed** (GitHub Pages serves it as-is). Never hand-edit it; it carries a "GENERADO" header.
+- `build.sh` runs in well under a second and installs nothing. It feeds Babel Standalone (cached in `.build-cache/`, gitignored) to whichever JS engine exists: Node if present, otherwise the `jsc` binary inside macOS's JavaScriptCore framework — which is the path actually used here, since this machine has no Node. `jsc` needs `console` and timer shims, which `build.sh` provides. (Do **not** reach for headless Chrome as a build engine: the first launch against a fresh `--user-data-dir` hangs indefinitely on this machine, which is why that approach was abandoned. Chrome is still fine for *smoke tests* when run against its default profile.)
+- Open `index.html` directly (`file://`) or serve the directory statically — both work, and the app runs fully offline (only webfonts come from the network, with system-font fallbacks).
 - Deployment is via GitHub Pages, which serves this directory statically.
 
-There are no lint/test/build commands — verify changes by opening the page and exercising the UI. For an automated smoke test, serve the dir and render with headless Chrome (`--dump-dom` + `--enable-logging=stderr`), optionally seeding `localStorage` with a `<script>` placed just before the Babel block to render populated views.
+There are no lint/test commands. Verify changes by opening the page and exercising the UI. For an automated smoke test, serve the dir and render with headless Chrome (`--dump-dom` + `--enable-logging=stderr`), seeding `localStorage` with a `<script>` inserted before `<link rel="stylesheet">` to render populated views; to assert on post-mount state, append a probe `<script>` that writes results into a DOM attribute after a `setTimeout` (base64 it if the payload contains markup).
 
 ## File layout
 
-- `index.html` — everything at runtime, in two inline `<script>` blocks:
-  - First (plain, **not** Babel): defines `window.FILAMENT_DATA`, the Bambu Lab reference catalog array (`id, code, family, line, name, color, color2?, priceCLP, tempNozzle, tempBed, weight, finish?, needsAMS?`). Must stay a plain script (not `type="text/babel"`) so it exists before the JSX runs and works from `file://`. This catalog is **reference only** — it powers the color picker when creating a spool and resolves old v1 backups on import; the real stock lives in the spools the user creates. (v1's separate `window.BAMBU_CATALOG` lookup was removed as redundant.)
-  - Second (`type="text/babel" data-presets="react"`): all components + the `ReactDOM.createRoot(...).render(<App />)` call.
-- `styles.css` — all styling, plain CSS with design-token custom properties on `:root` and `[data-theme="dark"]`. Single palette (green/teal); light is default, dark toggled via `data-theme` on `<html>`. To change theme colors edit the token blocks at the top.
-- `logo.png` — favicon and sidebar brand mark.
-- `catalog.js` was deleted (it was stale and unused).
+- `index.html` — page shell only: `<head>` (including the pre-paint theme script, see below), the Bambu Lab reference catalog, and the three `<script src>` tags in order: `vendor/react` → `vendor/react-dom` → `app.js`.
+  - The catalog is a plain inline script defining `window.FILAMENT_DATA` (`id, code, family, line, name, color, color2?, priceCLP, tempNozzle, tempBed, weight, finish?, needsAMS?`). It must load before `app.js`. **`priceCLP` is the price of the spool, not per kilo** — several entries weigh 500 g — so always normalize with `catalogPricePerKg(f)`. This catalog is **reference only**: it powers the color picker when creating a spool and resolves old v1 backups on import; the real stock lives in the spools the user creates.
+- `app.jsx` — the whole app (source of truth). `app.js` — its compiled output.
+- `styles.css` — all styling, plain CSS with design-token custom properties on `:root` (light) and `[data-theme="dark"]`. Single palette (green/teal). **The app's default theme is dark** (`SETTINGS_DEFAULTS.theme`), even though the `:root` tokens are the light set — that mismatch is why `index.html` has an inline script in `<head>` that reads the saved theme and stamps `data-theme` (plus `<meta name="theme-color">`) before first paint. Keep it in sync with `THEME_COLORS` in `app.jsx`.
+- `vendor/` — React + ReactDOM UMD builds, same-origin (no CDN, no SRI needed, works offline).
+- `build.sh` — the JSX compiler. `logo.png` — favicon and brand mark (256×256 ≈ 59 KB; it used to be 1254×1254 / 1.1 MB, don't let it grow back).
 
-## Architecture (inside `index.html`)
+## Architecture (inside `app.jsx`)
 
 **Data model — a single concept: the physical spool.** Each spool is self-contained with its color denormalized (no runtime dependency on the catalog):
 ```
@@ -34,27 +39,30 @@ There are no lint/test/build commands — verify changes by opening the page and
   initialG, entries:[{id,date,grams,note}], amsSlot|null, sealed, archived,
   pricePerKg|null, createdAt }
 ```
-- Remaining grams = `initialG − Σ entries.grams`, clamped ≥ 0 (`spoolRemaining`); `spoolPct` is the % for the ring/bar. Registering a print appends an entry (and auto-unseals). The color inventory and total kg remaining are **derived** by aggregating spools — there is no separate inventory store.
+- Remaining grams = `initialG − Σ entries.grams`, clamped ≥ 0 (`spoolRemaining`); `spoolPct` is the % for the ring/bar, always measured against `FULL_SPOOL_G` (1 kg) rather than the spool's own initial weight. "Low" is a fixed `LOW_G` (150 g) via `spoolIsLow`. `spoolValue` prorates `pricePerKg` over what's left. Registering a print appends an entry (and auto-unseals). The color inventory and total kg remaining are **derived** by aggregating spools — there is no separate inventory store.
 
-**State & persistence.** `App()` (bottom of the file) is the root. Persistent state is JSON in `localStorage` via the `useLocal(key, initial)` hook (a `useState`+`useEffect` wrapper; handles both array and object initials) under three keys:
+**State & persistence.** `App()` (bottom of the file) is the root. Persistent state is JSON in `localStorage` via the `useLocal(key, initial)` hook (a `useState`+`useEffect` wrapper; handles both array and object initials) under exactly three keys:
 - `filamentos_v2_spools` — the spool array (the entire stock).
-- `filamentos_v2_settings` — `{ theme, amsUnits }`.
+- `filamentos_v2_settings` — `{ theme, amsUnits, sort }`, normalized by `sanitizeSettings`.
 - `filamentos_v2_calc` — calculator inputs (`CALC_DEFAULTS`).
 
-**Export/import.** `exportData` bundles all three into one backup (`filamentos-backup-*.json`, `version:2`). `importData` detects the format: a `version:2` bundle (array `spools`) loads directly; an old v1 bundle (`inventory` / `spools.items` / `customs`) is run through `migrateV1` — old spools become new spools (color resolved from `FILAMENT_DATA` + the backup's customs by `filamentId`), and old simple `inventory[id]` quantities become that many sealed full spools.
+A legacy fourth key (`filamentos_v2_sort`) is migrated into `settings.sort` on mount and deleted; anything persisted must live in these three keys or it won't be in backups.
+
+**Export/import.** `exportData` bundles all three into one backup (`filamentos-backup-*.json`, `version:2`). `importData` detects the format: a `version:2` bundle (array `spools`) or an old v1 bundle (`inventory` / `spools.items` / `customs`) run through `migrateV1` — old spools become new spools (color resolved from `FILAMENT_DATA` + the backup's customs by `filamentId`), and old simple `inventory[id]` quantities become that many sealed full spools. **Both paths go through `sanitizeSpools`**, which drops junk, forces unique ids (spools and entries), validates hex colors and AMS slots (`/^[A-D][1-4]$/`, unique, never on archived spools) and coerces every numeric field. Trust nothing from an imported file.
 
 **Views.** `App()` switches on `view` (`"carretes" | "ams" | "calc"`), navigable via top nav (desktop) / bottom nav (mobile):
-- `CarretesView` — summary stat tiles + search/material filter + archived toggle, then a grid of `SpoolCard`s. `SpoolCard` shows the `Swatch` (color disc with a remaining-% ring), badges (AMS slot, sealed, low), a remaining bar, and actions (register print, edit, seal, archive, delete, expandable usage history).
+- `CarretesView` — summary stat tiles + search/material filter + sort + archived toggle, then a grid of `SpoolCard`s. The material options derive from whichever list is showing (active or archived), and switching that toggle resets the material filter. Sort lives in `settings.sort`, passed down from `App`. `SpoolCard` shows the `Swatch` (color disc with a remaining-% ring), badges (AMS slot, sealed, low), a remaining bar, remaining value in CLP, and actions (register print, edit, seal, archive, delete, expandable usage history).
 - `AMSView` — configurable AMS units (`UNIT_LABELS` A–D × `SLOTS_PER_UNIT` = 4). Tapping a slot opens `AssignModal` to load/unload a spool; assigning to an occupied slot frees the previous occupant. Slot ids are strings like `"A1"`.
-- `CalcView` — print cost/pricing calculator (filament, energy, machine wear, labor, failure margin → price with markup/margin mode and optional IVA). Can pull a spool's `pricePerKg`.
+- `CalcView` — print cost/pricing calculator (filament, energy, machine wear, labor, failure margin → price with markup/margin mode and optional IVA). Can pull a spool's `pricePerKg`. In "margen sobre precio" mode a margin ≥ 100% is impossible, so it's capped at 95% and warned about instead of silently returning the cost.
 
-**Modals & shared UI.** `Modal` (bottom-sheet, Esc to close), `SpoolForm` (create/edit, with catalog search picker + manual fields), `LogPrintModal` (grams used + date + note, quick-gram chips), `AssignModal`, and `PaletteModal` — a "Mis colores" quick-access (palette button in the topbar) showing only owned colors, deduplicated via `ownedColors(spools)` (grouped by material+name+hex, with per-color total remaining, spool count and sealed count); tapping a color jumps to `CarretesView` filtered by it. The Carretes search query is lifted to `App` state (`search`) so the palette can drive it. Shared: `Swatch`, `Bar`, `Field`, and the inline-SVG `Icon` set (built by the `svg(children)` factory).
+**Modals & shared UI.** `Modal` (bottom-sheet) is a proper dialog: `role="dialog"`/`aria-modal`/`aria-labelledby`, Esc and overlay-click to close, body scroll locked, focus moved in on mount (respecting a child's `autoFocus`), Tab trapped inside, and focus restored to the opener on close. Its mount effect runs **once** — `onClose` is held in a ref precisely so a parent re-render can't re-run it and steal focus mid-typing; keep that invariant if you touch it. Then `SpoolForm` (create/edit, with catalog search picker + manual fields), `LogPrintModal` (grams used + date + note, quick-gram chips), `AssignModal`, and `PaletteModal` — a "Mis colores" quick-access (palette button in the topbar) showing only owned colors, deduplicated via `ownedColors(spools)` (grouped by material+name+hex, with per-color total remaining, spool count and sealed count); tapping a color jumps to `CarretesView` filtered by it. The Carretes search query is lifted to `App` state (`search`) so the palette can drive it. Shared: `Swatch`, `Bar`, `Field`, and the inline-SVG `Icon` set (built by the `svg(children)` factory).
 
-**Formatting helpers** (top of the Babel script): `formatCLP`, `formatG`/`formatKg`/`roundG`, `parseNum`, `weightToGrams`, `todayISO`/`fmtDate`, `uid`, and the spool aggregates `spoolUsed`/`spoolRemaining`/`spoolPct`.
+**Formatting helpers** (top of the file): `formatCLP`, `formatG`/`formatKg`/`roundG`, `parseNum`, `weightToGrams`, `catalogPricePerKg`, `todayISO`/`fmtDate`, `uid`, the spool aggregates `spoolUsed`/`spoolRemaining`/`spoolPct`/`spoolValue`/`spoolIsLow`, and the sanitizers `sanitizeSpools`/`sanitizeSettings`.
 
 ## Working conventions
 
 - All UI copy is Spanish (Chile) — keep new strings consistent (e.g. "Carretes", "Registrar impresión", CLP formatting via `formatCLP`).
-- Everything is one `index.html`; prefer targeted `Edit`s. Components are delimited by `function ComponentName(...) {` and grouped by section-comment banners.
+- **Every user-entered number goes through `parseNum`**, never `parseFloat`. It understands Chilean formatting: `"16.990"` is 16990 (thousands) and `"16,99"` is 16.99 (decimal). Plain `parseFloat("16.990")` silently yields 16.99 — that was a real bug.
+- `app.jsx` is one file; prefer targeted `Edit`s. Components are delimited by `function ComponentName(...) {` and grouped by section-comment banners. Always re-run `./build.sh` afterwards.
 - The catalog (`window.FILAMENT_DATA`) is reference data for the picker/migration only — adding a catalog entry does not create stock. Real stock is always spool objects the user creates.
-- No package manager, bundler, or transpile step to keep in sync — nothing to `npm install` or build.
+- Nothing to `npm install`; the only build artifact is `app.js`.
