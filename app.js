@@ -23,9 +23,20 @@ const UNIT_LABELS = ["A", "B", "C", "D"];
 // Un carrete "lleno" de referencia = 1 kg. El % de un carrete se calcula siempre
 // contra esto (ej: 500 g = 50%), no contra el peso con que se creó.
 const FULL_SPOOL_G = 1000;
+
+// Umbral de "bajo": quedan menos de 150 g, sin importar el tamaño del carrete.
+const LOW_G = 150;
+
+// Clave v2.0 que guardaba el orden por separado; ahora vive dentro de settings.
+const LEGACY_SORT_KEY = "filamentos_v2_sort";
+const THEME_COLORS = {
+  dark: "#0f1512",
+  light: "#f4f6f4"
+};
 const SETTINGS_DEFAULTS = {
   theme: "dark",
-  amsUnits: 1
+  amsUnits: 1,
+  sort: "rem-desc"
 };
 const CALC_DEFAULTS = {
   pricePerKg: 16990,
@@ -80,9 +91,29 @@ function formatCLP(n) {
   const v = Math.round(Number(n) || 0);
   return "$" + v.toLocaleString("es-CL");
 }
+
+// Acepta números escritos como se escriben en Chile: "16.990" (miles) y "16,99" (decimal),
+// además del formato plano "16990" y mezclas como "16.990,50".
 function parseNum(str) {
+  if (typeof str === "number") return isFinite(str) ? str : NaN;
   if (str == null) return NaN;
-  const n = parseFloat(String(str).replace(",", ".").trim());
+  let s = String(str).trim().replace(/\s/g, "").replace(/[^\d.,-]/g, "");
+  if (!s) return NaN;
+  const lastDot = s.lastIndexOf(".");
+  const lastComma = s.lastIndexOf(",");
+  if (lastDot !== -1 && lastComma !== -1) {
+    // El separador que va más a la derecha es el decimal; el otro es de miles.
+    const dec = lastDot > lastComma ? "." : ",";
+    const thousands = dec === "." ? "," : ".";
+    s = s.split(thousands).join("").replace(dec, ".");
+  } else if (lastComma !== -1) {
+    // En es-CL la coma es decimal, salvo que se repita (ahí es separador de miles).
+    s = s.split(",").length > 2 ? s.split(",").join("") : s.replace(",", ".");
+  } else if (lastDot !== -1) {
+    // "16.990" son miles; "16.99" o "1.5" son decimales.
+    if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.split(".").join("");
+  }
+  const n = parseFloat(s);
   return isFinite(n) ? n : NaN;
 }
 function roundG(n) {
@@ -107,6 +138,15 @@ function weightToGrams(w) {
   const n = parseFloat(m[1]);
   if (!isFinite(n)) return 1000;
   return (m[2] || "kg").toLowerCase() === "g" ? n : n * 1000;
+}
+
+// El catálogo guarda el precio del CARRETE (hay entradas de 500 g), no el precio por kilo.
+// Normalizamos siempre a CLP/kg, que es lo que usa la app.
+function catalogPricePerKg(f) {
+  if (!f || f.priceCLP == null) return null;
+  const g = weightToGrams(f.weight);
+  if (!isFinite(g) || g <= 0) return Math.round(f.priceCLP);
+  return Math.round(Number(f.priceCLP) * 1000 / g);
 }
 function todayISO() {
   const d = new Date();
@@ -141,6 +181,75 @@ function spoolValue(sp) {
   if (!isFinite(p) || p <= 0) return null;
   return p * spoolRemaining(sp) / FULL_SPOOL_G;
 }
+function spoolIsLow(sp) {
+  return spoolRemaining(sp) < LOW_G;
+}
+
+/* ============================================================
+   Saneado de datos importados
+   ============================================================ */
+const SLOT_RE = /^[A-D][1-4]$/;
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+function cleanHex(v, fallback) {
+  const s = typeof v === "string" ? v.trim() : "";
+  return HEX_RE.test(s) ? s : fallback;
+}
+function cleanStr(v, fallback = "") {
+  return typeof v === "string" ? v.trim() : v == null ? fallback : String(v);
+}
+function cleanPositive(v, fallback) {
+  const n = parseNum(v);
+  return isFinite(n) && n > 0 ? n : fallback;
+}
+
+// Normaliza una lista de carretes venida de un backup: descarta basura, garantiza
+// ids únicos, slots AMS válidos y sin repetir, y tipos correctos en cada campo.
+function sanitizeSpools(list) {
+  if (!Array.isArray(list)) return [];
+  const ids = new Set();
+  const slots = new Set();
+  const out = [];
+  list.forEach(raw => {
+    if (!raw || typeof raw !== "object") return;
+    let id = cleanStr(raw.id);
+    if (!id || ids.has(id)) id = uid("spool");
+    ids.add(id);
+    const entryIds = new Set();
+    const entries = (Array.isArray(raw.entries) ? raw.entries : []).filter(e => e && typeof e === "object").map(e => {
+      let eid = cleanStr(e.id);
+      if (!eid || entryIds.has(eid)) eid = uid("e");
+      entryIds.add(eid);
+      const grams = parseNum(e.grams);
+      return {
+        id: eid,
+        date: cleanStr(e.date) || todayISO(),
+        grams: roundG(isFinite(grams) ? Math.max(0, grams) : 0),
+        note: cleanStr(e.note)
+      };
+    });
+    let amsSlot = cleanStr(raw.amsSlot).toUpperCase();
+    if (!SLOT_RE.test(amsSlot) || slots.has(amsSlot) || raw.archived) amsSlot = null;else slots.add(amsSlot);
+    const price = parseNum(raw.pricePerKg);
+    out.push({
+      id,
+      colorName: cleanStr(raw.colorName) || "Filamento",
+      hex: cleanHex(raw.hex, "#888888"),
+      hex2: cleanHex(raw.hex2, null),
+      material: cleanStr(raw.material) || "PLA",
+      line: cleanStr(raw.line),
+      code: cleanStr(raw.code) || null,
+      brand: cleanStr(raw.brand) || "Bambu Lab",
+      initialG: roundG(cleanPositive(raw.initialG, FULL_SPOOL_G)),
+      entries,
+      amsSlot,
+      sealed: !!raw.sealed,
+      archived: !!raw.archived,
+      pricePerKg: isFinite(price) && price > 0 ? price : null,
+      createdAt: cleanStr(raw.createdAt) || new Date().toISOString()
+    });
+  });
+  return out;
+}
 function useLocal(key, initial) {
   const [val, setVal] = useState(() => {
     try {
@@ -163,6 +272,17 @@ function useLocal(key, initial) {
     } catch (e) {}
   }, [key, val]);
   return [val, setVal];
+}
+function sanitizeSettings(s) {
+  const src = s && typeof s === "object" ? s : {};
+  const units = Math.round(parseNum(src.amsUnits));
+  return {
+    ...SETTINGS_DEFAULTS,
+    ...src,
+    theme: src.theme === "light" ? "light" : "dark",
+    amsUnits: isFinite(units) ? Math.max(1, Math.min(UNIT_LABELS.length, units)) : SETTINGS_DEFAULTS.amsUnits,
+    sort: SORT_OPTIONS.some(o => o.id === src.sort) ? src.sort : SETTINGS_DEFAULTS.sort
+  };
 }
 
 /* ============================================================
@@ -385,6 +505,7 @@ function Field({
     className: "field-hint"
   }, hint) : null);
 }
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 function Modal({
   title,
   onClose,
@@ -392,23 +513,64 @@ function Modal({
   footer,
   wide
 }) {
+  const boxRef = useRef(null);
+  const titleId = useMemo(() => uid("modal-title"), []);
+  // onClose se recrea en cada render del padre; lo guardamos en un ref para que el
+  // efecto de montaje corra una sola vez y no robe el foco mientras se escribe.
+  const closeRef = useRef(onClose);
   useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const box = boxRef.current;
+    const prevFocus = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    // Respeta un autoFocus del contenido; si no hay, enfoca el primer control.
+    if (box && !box.contains(document.activeElement)) {
+      const first = box.querySelector(FOCUSABLE);
+      if (first) first.focus();
+    }
     const onKey = e => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        closeRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !box) return;
+      const items = Array.from(box.querySelectorAll(FOCUSABLE)).filter(el => el.offsetParent !== null);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
+    };
+  }, []);
   return /*#__PURE__*/React.createElement("div", {
     className: "overlay",
     onClick: onClose
   }, /*#__PURE__*/React.createElement("div", {
+    ref: boxRef,
     className: "modal" + (wide ? " modal--wide" : ""),
-    onClick: e => e.stopPropagation()
+    onClick: e => e.stopPropagation(),
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": titleId
   }, /*#__PURE__*/React.createElement("div", {
     className: "modal-head"
   }, /*#__PURE__*/React.createElement("h2", {
-    className: "modal-title"
+    className: "modal-title",
+    id: titleId
   }, title), /*#__PURE__*/React.createElement("button", {
     className: "icon-btn",
     onClick: onClose,
@@ -461,7 +623,7 @@ function SpoolForm({
       material: f.family,
       line: f.line || "",
       code: f.code || "",
-      pricePerKg: f.priceCLP != null ? String(f.priceCLP) : prev.pricePerKg,
+      pricePerKg: f.priceCLP != null ? String(catalogPricePerKg(f)) : prev.pricePerKg,
       initialG: prev.initialG === "1000" ? String(weightToGrams(f.weight)) : prev.initialG
     }));
     setPick(f.name);
@@ -732,7 +894,7 @@ function SpoolCard({
   const rem = spoolRemaining(spool);
   const pct = spoolPct(spool);
   const value = spoolValue(spool);
-  const low = pct < 15;
+  const low = spoolIsLow(spool);
   const entries = (spool.entries || []).slice().reverse();
   return /*#__PURE__*/React.createElement("div", {
     className: "card" + (spool.archived ? " card--archived" : "")
@@ -865,23 +1027,30 @@ function CarretesView({
   spools,
   actions,
   query,
-  setQuery
+  setQuery,
+  sort,
+  setSort
 }) {
   const [material, setMaterial] = useState("");
-  const [sort, setSort] = useLocal("filamentos_v2_sort", "rem-desc");
   const [showArchived, setShowArchived] = useState(false);
   const active = useMemo(() => spools.filter(s => !s.archived), [spools]);
-  const materials = useMemo(() => Array.from(new Set(active.map(s => s.material))).sort(), [active]);
+  // La fuente cambia según se vean activos o archivados; el filtro de material
+  // se arma sobre esa misma fuente para que nunca ofrezca opciones vacías.
+  const source = useMemo(() => showArchived ? spools.filter(s => s.archived) : active, [spools, active, showArchived]);
+  const materials = useMemo(() => Array.from(new Set(source.map(s => s.material))).sort(), [source]);
   const totalRemaining = active.reduce((s, x) => s + spoolRemaining(x), 0);
   const totalValue = active.reduce((s, x) => s + (spoolValue(x) || 0), 0);
   const inAms = active.filter(s => s.amsSlot).length;
-  const lowCount = active.filter(s => spoolPct(s) < 15).length;
+  const lowCount = active.filter(spoolIsLow).length;
+  const toggleArchived = () => {
+    setShowArchived(v => !v);
+    setMaterial(""); // el material elegido puede no existir en la otra lista
+  };
   const visible = useMemo(() => {
-    const src = showArchived ? spools.filter(s => s.archived) : active;
     const needle = (query || "").trim().toLowerCase();
-    const filtered = src.filter(s => !material || s.material === material).filter(s => !needle || (s.colorName + " " + s.material + " " + s.line).toLowerCase().includes(needle));
+    const filtered = source.filter(s => !material || s.material === material).filter(s => !needle || (s.colorName + " " + s.material + " " + s.line).toLowerCase().includes(needle));
     return sortSpools(filtered, sort);
-  }, [spools, active, showArchived, query, material, sort]);
+  }, [source, query, material, sort]);
   return /*#__PURE__*/React.createElement("div", {
     className: "view"
   }, /*#__PURE__*/React.createElement("div", {
@@ -946,7 +1115,7 @@ function CarretesView({
     value: o.id
   }, "Orden: ", o.label))), /*#__PURE__*/React.createElement("button", {
     className: "btn btn-ghost" + (showArchived ? " is-on" : ""),
-    onClick: () => setShowArchived(v => !v)
+    onClick: toggleArchived
   }, /*#__PURE__*/React.createElement(Icon.Archive, null), " ", showArchived ? "Ver activos" : "Archivados")), visible.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "empty"
   }, /*#__PURE__*/React.createElement(Icon.Spool, null), /*#__PURE__*/React.createElement("p", null, showArchived ? "No hay carretes archivados." : "Sin carretes todavía."), !showArchived && /*#__PURE__*/React.createElement("button", {
@@ -1099,8 +1268,14 @@ function CalcView({
   const baseCost = filamentCost + energyCost + wearCost + laborCost + n(calc.postProcessing) + n(calc.packaging);
   const failureCost = baseCost * (n(calc.failureRatePct) / 100);
   const totalCost = baseCost + failureCost;
+
+  // Un margen sobre precio de 100% o más es imposible (el precio se iría al infinito).
+  // Se avisa y se calcula con el tope para no mostrar un número sin sentido.
   const m = n(calc.marginPct) / 100;
-  const priceNoIva = calc.marginMode === "margin" ? m < 1 ? totalCost / (1 - m) : totalCost : totalCost * (1 + m);
+  const MAX_MARGIN = 0.95;
+  const marginTooHigh = calc.marginMode === "margin" && m >= 1;
+  const mEff = marginTooHigh ? MAX_MARGIN : m;
+  const priceNoIva = calc.marginMode === "margin" ? totalCost / (1 - mEff) : totalCost * (1 + m);
   const price = calc.includeIva ? priceNoIva * (1 + n(calc.ivaPct) / 100) : priceNoIva;
   const profit = priceNoIva - totalCost;
   const filamentOptions = useMemo(() => {
@@ -1254,7 +1429,9 @@ function CalcView({
     value: "markup"
   }, "Recargo sobre costo"), /*#__PURE__*/React.createElement("option", {
     value: "margin"
-  }, "Margen sobre precio")))), /*#__PURE__*/React.createElement("label", {
+  }, "Margen sobre precio")))), marginTooHigh && /*#__PURE__*/React.createElement("p", {
+    className: "warn"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " Un margen sobre precio de 100% o m\xE1s es imposible. Se est\xE1 calculando con ", Math.round(MAX_MARGIN * 100), "%."), /*#__PURE__*/React.createElement("label", {
     className: "check"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
@@ -1327,17 +1504,9 @@ function migrateV1(d) {
       amsSlot: slot,
       sealed: !!s.sealed,
       archived: !!s.archived,
-      pricePerKg: f.priceCLP != null ? f.priceCLP : null,
+      pricePerKg: catalogPricePerKg(f),
       createdAt: s.createdAt || new Date().toISOString()
     });
-  });
-
-  // Asegura slots AMS únicos (el primero gana)
-  const used = new Set();
-  out.forEach(s => {
-    if (s.amsSlot) {
-      if (used.has(s.amsSlot)) s.amsSlot = null;else used.add(s.amsSlot);
-    }
   });
 
   // inventario simple → carretes sellados llenos
@@ -1361,12 +1530,14 @@ function migrateV1(d) {
         amsSlot: null,
         sealed: true,
         archived: false,
-        pricePerKg: f.priceCLP != null ? f.priceCLP : null,
+        pricePerKg: catalogPricePerKg(f),
         createdAt: new Date().toISOString()
       });
     }
   });
-  return out;
+
+  // sanitizeSpools deja ids y slots AMS únicos y los tipos correctos.
+  return sanitizeSpools(out);
 }
 
 /* ============================================================
@@ -1421,7 +1592,7 @@ function PaletteModal({
     className: "pal-grid"
   }, colors.map(c => {
     const bg = c.hex2 ? `linear-gradient(135deg, ${c.hex} 0 50%, ${c.hex2} 50% 100%)` : c.hex;
-    const low = c.totalRemaining < 150;
+    const low = c.totalRemaining < LOW_G;
     return /*#__PURE__*/React.createElement("button", {
       key: c.key,
       className: "pal-chip",
@@ -1457,8 +1628,31 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const fileRef = useRef(null);
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", settings.theme || "dark");
+    const theme = settings.theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", THEME_COLORS[theme]);
   }, [settings.theme]);
+
+  // Normaliza settings guardados y migra la clave suelta filamentos_v2_sort (v2.0) a settings.sort.
+  useEffect(() => {
+    let legacy = null;
+    try {
+      const raw = localStorage.getItem(LEGACY_SORT_KEY);
+      if (raw != null) {
+        legacy = JSON.parse(raw);
+        localStorage.removeItem(LEGACY_SORT_KEY);
+      }
+    } catch (e) {}
+    setSettings(s => sanitizeSettings(legacy != null ? {
+      ...s,
+      sort: legacy
+    } : s));
+  }, []);
+  const setSort = v => setSettings(s => ({
+    ...s,
+    sort: v
+  }));
 
   // ---- mutaciones de carretes ----
   const upsertSpool = sp => setSpools(list => {
@@ -1554,17 +1748,18 @@ function App() {
         let newSpools,
           migrated = false;
         if (Array.isArray(d.spools)) {
-          newSpools = d.spools; // backup v2
+          newSpools = sanitizeSpools(d.spools); // backup v2
+          if (newSpools.length === 0 && d.spools.length > 0) throw new Error("Ningún carrete del archivo es válido");
         } else if (d.inventory || d.spools && d.spools.items || d.customs) {
           newSpools = migrateV1(d);
           migrated = true; // backup v1
         } else {
           throw new Error("El archivo no contiene datos de Filamentos");
         }
-        const msg = migrated ? `Se migrarán ${newSpools.length} carrete(s) desde tu backup anterior y se reemplazará el stock actual. ¿Continuar?` : "Esto reemplazará tu stock actual con el del archivo. ¿Continuar?";
+        const msg = migrated ? `Se migrarán ${newSpools.length} carrete(s) desde tu backup anterior y se reemplazará el stock actual. ¿Continuar?` : `Se importarán ${newSpools.length} carrete(s) y se reemplazará tu stock actual. ¿Continuar?`;
         if (!window.confirm(msg)) return;
         setSpools(newSpools);
-        if (d.settings && typeof d.settings === "object") setSettings(prev => ({
+        if (d.settings && typeof d.settings === "object") setSettings(prev => sanitizeSettings({
           ...prev,
           ...d.settings
         }));
@@ -1669,7 +1864,9 @@ function App() {
     spools: spools,
     actions: actions,
     query: search,
-    setQuery: setSearch
+    setQuery: setSearch,
+    sort: settings.sort,
+    setSort: setSort
   }), view === "ams" && /*#__PURE__*/React.createElement(AMSView, {
     spools: spools,
     settings: settings,

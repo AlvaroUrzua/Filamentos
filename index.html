@@ -39,6 +39,7 @@
 <script>
 // Catálogo de referencia (familia/línea/nombre/color/temps/precio). Se usa solo como fuente
 // del selector al crear un carrete y para resolver backups antiguos; el stock real vive en los carretes.
+// priceCLP es el precio del CARRETE (ojo: hay entradas de 500 g); la app lo normaliza a CLP/kg.
 window.FILAMENT_DATA = [
   // PLA BASIC
   { id:"pla-basic-white",        code:"10100", family:"PLA",        line:"Basic",       name:"Jade White",            color:"#FFFFFF", priceCLP:16990, tempNozzle:"190-220°C", tempBed:"35-55°C", weight:"1kg" },
