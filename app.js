@@ -184,6 +184,17 @@ function spoolValue(sp) {
 function spoolIsLow(sp) {
   return spoolRemaining(sp) < LOW_G;
 }
+// Costo en filamento de N gramos usados de este carrete. Null si el carrete no tiene precio.
+function gramsCost(sp, grams) {
+  const p = Number(sp && sp.pricePerKg);
+  const g = Number(grams);
+  if (!isFinite(p) || p <= 0 || !isFinite(g) || g < 0) return null;
+  return p * g / 1000;
+}
+// Total gastado en el carrete (todos los usos registrados).
+function spoolSpent(sp) {
+  return gramsCost(sp, spoolUsed(sp));
+}
 
 /* ============================================================
    Saneado de datos importados
@@ -802,6 +813,7 @@ function LogPrintModal({
   const g = parseNum(grams);
   const over = isFinite(g) && g > remaining;
   const valid = isFinite(g) && g > 0;
+  const cost = valid ? gramsCost(spool, g) : null;
   const submit = e => {
     e.preventDefault();
     if (!valid) return;
@@ -866,7 +878,13 @@ function LogPrintModal({
     value: note,
     onChange: e => setNote(e.target.value),
     placeholder: "Ej: soporte para c\xE1mara"
-  })), over && /*#__PURE__*/React.createElement("p", {
+  })), cost != null && /*#__PURE__*/React.createElement("p", {
+    className: "cost-preview"
+  }, "Costo del filamento: ", /*#__PURE__*/React.createElement("b", {
+    className: "mono"
+  }, formatCLP(cost)), " ", /*#__PURE__*/React.createElement("span", {
+    className: "muted small"
+  }, "(", formatG(roundG(g)), " a ", formatCLP(spool.pricePerKg), "/kg)")), over && /*#__PURE__*/React.createElement("p", {
     className: "warn"
   }, /*#__PURE__*/React.createElement(Icon.Alert, null), " Son m\xE1s gramos de los que quedan (", formatG(remaining), "). Se dejar\xE1 el carrete en 0 g."), /*#__PURE__*/React.createElement("div", {
     className: "quick-row"
@@ -895,6 +913,8 @@ function SpoolCard({
   const pct = spoolPct(spool);
   const value = spoolValue(spool);
   const low = spoolIsLow(spool);
+  const used = spoolUsed(spool);
+  const spent = spoolSpent(spool);
   const entries = (spool.entries || []).slice().reverse();
   return /*#__PURE__*/React.createElement("div", {
     className: "card" + (spool.archived ? " card--archived" : "")
@@ -972,20 +992,34 @@ function SpoolCard({
     onClick: () => onDelete(spool)
   }, /*#__PURE__*/React.createElement(Icon.Trash, null)))), open && /*#__PURE__*/React.createElement("div", {
     className: "entries"
-  }, entries.map(e => /*#__PURE__*/React.createElement("div", {
-    key: e.id,
-    className: "entry"
+  }, entries.map(e => {
+    const cost = gramsCost(spool, e.grams);
+    return /*#__PURE__*/React.createElement("div", {
+      key: e.id,
+      className: "entry"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "entry-date"
+    }, fmtDate(e.date)), /*#__PURE__*/React.createElement("span", {
+      className: "entry-g mono"
+    }, formatG(e.grams)), /*#__PURE__*/React.createElement("span", {
+      className: "entry-cost mono",
+      title: "Costo del filamento usado"
+    }, cost != null ? formatCLP(cost) : "—"), /*#__PURE__*/React.createElement("span", {
+      className: "entry-note muted"
+    }, e.note || ""), /*#__PURE__*/React.createElement("button", {
+      className: "icon-btn icon-btn--sm",
+      title: "Quitar",
+      onClick: () => onRemoveEntry(spool.id, e.id)
+    }, /*#__PURE__*/React.createElement(Icon.X, null)));
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "entry entry--total"
   }, /*#__PURE__*/React.createElement("span", {
     className: "entry-date"
-  }, fmtDate(e.date)), /*#__PURE__*/React.createElement("span", {
+  }, "Total"), /*#__PURE__*/React.createElement("span", {
     className: "entry-g mono"
-  }, formatG(e.grams)), /*#__PURE__*/React.createElement("span", {
-    className: "entry-note muted"
-  }, e.note || ""), /*#__PURE__*/React.createElement("button", {
-    className: "icon-btn icon-btn--sm",
-    title: "Quitar",
-    onClick: () => onRemoveEntry(spool.id, e.id)
-  }, /*#__PURE__*/React.createElement(Icon.X, null))))));
+  }, formatG(used)), /*#__PURE__*/React.createElement("span", {
+    className: "entry-cost mono"
+  }, spent != null ? formatCLP(spent) : "—"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null))));
 }
 
 /* ============================================================

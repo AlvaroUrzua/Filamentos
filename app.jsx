@@ -161,6 +161,17 @@ function spoolValue(sp) {
 function spoolIsLow(sp) {
   return spoolRemaining(sp) < LOW_G;
 }
+// Costo en filamento de N gramos usados de este carrete. Null si el carrete no tiene precio.
+function gramsCost(sp, grams) {
+  const p = Number(sp && sp.pricePerKg);
+  const g = Number(grams);
+  if (!isFinite(p) || p <= 0 || !isFinite(g) || g < 0) return null;
+  return (p * g) / 1000;
+}
+// Total gastado en el carrete (todos los usos registrados).
+function spoolSpent(sp) {
+  return gramsCost(sp, spoolUsed(sp));
+}
 
 /* ============================================================
    Saneado de datos importados
@@ -552,6 +563,7 @@ function LogPrintModal({ spool, onSave, onClose }) {
   const g = parseNum(grams);
   const over = isFinite(g) && g > remaining;
   const valid = isFinite(g) && g > 0;
+  const cost = valid ? gramsCost(spool, g) : null;
 
   const submit = (e) => {
     e.preventDefault();
@@ -587,6 +599,9 @@ function LogPrintModal({ spool, onSave, onClose }) {
         <Field label="Nota (opcional)">
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: soporte para cámara" />
         </Field>
+        {cost != null && (
+          <p className="cost-preview">Costo del filamento: <b className="mono">{formatCLP(cost)}</b> <span className="muted small">({formatG(roundG(g))} a {formatCLP(spool.pricePerKg)}/kg)</span></p>
+        )}
         {over && (
           <p className="warn"><Icon.Alert /> Son más gramos de los que quedan ({formatG(remaining)}). Se dejará el carrete en 0 g.</p>
         )}
@@ -609,6 +624,8 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
   const pct = spoolPct(spool);
   const value = spoolValue(spool);
   const low = spoolIsLow(spool);
+  const used = spoolUsed(spool);
+  const spent = spoolSpent(spool);
   const entries = (spool.entries || []).slice().reverse();
 
   return (
@@ -653,14 +670,25 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
       </div>
       {open && (
         <div className="entries">
-          {entries.map((e) => (
-            <div key={e.id} className="entry">
-              <span className="entry-date">{fmtDate(e.date)}</span>
-              <span className="entry-g mono">{formatG(e.grams)}</span>
-              <span className="entry-note muted">{e.note || ""}</span>
-              <button className="icon-btn icon-btn--sm" title="Quitar" onClick={() => onRemoveEntry(spool.id, e.id)}><Icon.X /></button>
-            </div>
-          ))}
+          {entries.map((e) => {
+            const cost = gramsCost(spool, e.grams);
+            return (
+              <div key={e.id} className="entry">
+                <span className="entry-date">{fmtDate(e.date)}</span>
+                <span className="entry-g mono">{formatG(e.grams)}</span>
+                <span className="entry-cost mono" title="Costo del filamento usado">{cost != null ? formatCLP(cost) : "—"}</span>
+                <span className="entry-note muted">{e.note || ""}</span>
+                <button className="icon-btn icon-btn--sm" title="Quitar" onClick={() => onRemoveEntry(spool.id, e.id)}><Icon.X /></button>
+              </div>
+            );
+          })}
+          <div className="entry entry--total">
+            <span className="entry-date">Total</span>
+            <span className="entry-g mono">{formatG(used)}</span>
+            <span className="entry-cost mono">{spent != null ? formatCLP(spent) : "—"}</span>
+            <span />
+            <span />
+          </div>
         </div>
       )}
     </div>

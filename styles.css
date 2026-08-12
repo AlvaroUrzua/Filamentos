@@ -190,9 +190,12 @@ input, select { font-family: inherit; }
 .card-actions-right { display: flex; gap: 2px; margin-left: auto; }
 
 .entries { border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
-.entry { display: grid; grid-template-columns: 54px 70px 1fr 26px; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+.entry { display: grid; grid-template-columns: 54px 70px 74px 1fr 26px; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
 .entry-date { color: var(--muted); }
+.entry-cost { color: var(--accent-strong); }
 .entry-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry--total { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 6px; font-weight: 700; }
+.entry--total .entry-date { color: var(--muted); font-weight: 600; }
 
 /* ---------- swatch ---------- */
 .swatch { position: relative; flex-shrink: 0; display: grid; place-items: center; }
@@ -316,6 +319,8 @@ input, select { font-family: inherit; }
 .tip { background: var(--surface-2); color: var(--muted); }
 .tip svg { font-size: 16px; flex-shrink: 0; }
 .warn { background: var(--warn-soft); color: var(--warn); }
+.cost-preview { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; background: var(--surface-2); color: var(--text); font-size: 13px; border-radius: var(--radius-sm); padding: 9px 11px; margin: 0 0 14px; }
+.cost-preview b { color: var(--accent-strong); }
 .warn svg { flex-shrink: 0; }
 .quick-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 20px; padding: 5px 12px; font-size: 13px; font-family: "JetBrains Mono", monospace; }
