@@ -27,6 +27,10 @@ const FULL_SPOOL_G = 1000;
 // Umbral de "bajo": quedan menos de 150 g, sin importar el tamaño del carrete.
 const LOW_G = 150;
 
+// Tipo de entrada "pesaje": ajusta el restante al valor medido en la pesa.
+// Las entradas sin `kind` son impresiones (el caso normal).
+const WEIGH = "pesaje";
+
 // Clave v2.0 que guardaba el orden por separado; ahora vive dentro de settings.
 const LEGACY_SORT_KEY = "filamentos_v2_sort";
 const THEME_COLORS = {
@@ -90,6 +94,13 @@ function uid(prefix) {
 function formatCLP(n) {
   const v = Math.round(Number(n) || 0);
   return "$" + v.toLocaleString("es-CL");
+}
+
+// Igual que formatCLP pero con el signo delante ("−$456"), no pegado al número
+// ("$-456"). Sólo los ajustes por pesaje pueden ser negativos.
+function formatCLPSigned(n) {
+  const v = Math.round(Number(n) || 0);
+  return v < 0 ? "−" + formatCLP(-v) : formatCLP(v);
 }
 
 // Acepta números escritos como se escriben en Chile: "16.990" (miles) y "16,99" (decimal),
@@ -164,7 +175,9 @@ function fmtDate(iso) {
 }
 
 // Un carrete: { id, colorName, hex, hex2, material, line, code, brand,
-//               initialG, entries:[{id,date,grams,note}], amsSlot, sealed, archived, pricePerKg, createdAt }
+//               initialG, entries:[{id,date,grams,note,kind?,measuredG?}], amsSlot, sealed, archived, pricePerKg, createdAt }
+// Una entrada con kind === WEIGH es un pesaje: `grams` es el ajuste (con signo) que
+// hace calzar el restante con `measuredG`, los gramos leídos en la pesa.
 function spoolUsed(sp) {
   return (sp.entries || []).reduce((s, e) => s + (Number(e.grams) || 0), 0);
 }
@@ -185,15 +198,62 @@ function spoolIsLow(sp) {
   return spoolRemaining(sp) < LOW_G;
 }
 // Costo en filamento de N gramos usados de este carrete. Null si el carrete no tiene precio.
+// Acepta gramos negativos: un pesaje puede devolver filamento que se creía gastado.
 function gramsCost(sp, grams) {
   const p = Number(sp && sp.pricePerKg);
   const g = Number(grams);
-  if (!isFinite(p) || p <= 0 || !isFinite(g) || g < 0) return null;
+  if (!isFinite(p) || p <= 0 || !isFinite(g)) return null;
   return p * g / 1000;
 }
 // Total gastado en el carrete (todos los usos registrados).
 function spoolSpent(sp) {
   return gramsCost(sp, spoolUsed(sp));
+}
+function isWeigh(e) {
+  return !!e && e.kind === WEIGH;
+}
+// Último pesaje del carrete: { date, measuredG, printsSince }, o null si nunca se pesó.
+// printsSince = impresiones registradas después de pesar; si es > 0, el restante volvió
+// a ser una estimación construida sobre la última medición.
+function lastWeighing(sp) {
+  const entries = sp && sp.entries || [];
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (isWeigh(entries[i])) {
+      return {
+        date: entries[i].date,
+        measuredG: entries[i].measuredG,
+        printsSince: entries.length - 1 - i
+      };
+    }
+  }
+  return null;
+}
+
+// Todas las entradas de todos los carretes, aplanadas para la vista Impresiones.
+// Cada fila lleva su carrete y el costo ya calculado: { ...entry, spool, cost }.
+function allEntries(spools) {
+  const out = [];
+  (spools || []).forEach(sp => {
+    (sp.entries || []).forEach(e => out.push({
+      ...e,
+      spool: sp,
+      cost: gramsCost(sp, e.grams)
+    }));
+  });
+  return out;
+}
+
+// "2026-08-13" -> "Agosto 2026" (encabezado de grupo en el historial).
+function monthLabel(iso) {
+  const key = String(iso || "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(key)) return "Sin fecha";
+  const d = new Date(key + "-01T00:00:00");
+  if (isNaN(d)) return key;
+  const s = d.toLocaleDateString("es-CL", {
+    month: "long",
+    year: "numeric"
+  });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /* ============================================================
@@ -231,11 +291,19 @@ function sanitizeSpools(list) {
       if (!eid || entryIds.has(eid)) eid = uid("e");
       entryIds.add(eid);
       const grams = parseNum(e.grams);
+      const g = isFinite(grams) ? grams : 0;
+      const weigh = cleanStr(e.kind) === WEIGH;
+      const measured = parseNum(e.measuredG);
       return {
         id: eid,
         date: cleanStr(e.date) || todayISO(),
-        grams: roundG(isFinite(grams) ? Math.max(0, grams) : 0),
-        note: cleanStr(e.note)
+        // Sólo un pesaje puede descontar gramos negativos (devolver filamento).
+        grams: roundG(weigh ? g : Math.max(0, g)),
+        note: cleanStr(e.note),
+        ...(weigh ? {
+          kind: WEIGH,
+          measuredG: isFinite(measured) && measured >= 0 ? roundG(measured) : null
+        } : {})
       };
     });
     let amsSlot = cleanStr(raw.amsSlot).toUpperCase();
@@ -418,6 +486,13 @@ const Icon = {
   }))),
   Check: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
     d: "M20 6L9 17l-5-5"
+  }))),
+  Scale: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M12 4v16M8 20h8M5 7l7-2 7 2"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M5 7l-3 6.5a3.2 3.2 0 0 0 6 0z"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M19 7l-3 6.5a3.2 3.2 0 0 0 6 0z"
   }))),
   Chevron: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
     d: "M6 9l6 6 6-6"
@@ -897,11 +972,119 @@ function LogPrintModal({
 }
 
 /* ============================================================
+   Pesar carrete (ajustar el restante a lo medido en la pesa)
+   ============================================================ */
+function WeighModal({
+  spool,
+  onSave,
+  onClose
+}) {
+  const estimated = spoolRemaining(spool);
+  const initial = Number(spool.initialG) || FULL_SPOOL_G;
+  const [grams, setGrams] = useState("");
+  const [date, setDate] = useState(todayISO());
+  const [note, setNote] = useState("");
+  const g = parseNum(grams);
+  const valid = isFinite(g) && g >= 0;
+  const measured = valid ? roundG(g) : null;
+  const delta = valid ? roundG(estimated - measured) : null; // gramos a descontar (puede ser negativo)
+  const over = valid && measured > initial;
+  const cost = valid ? gramsCost(spool, delta) : null;
+  const submit = e => {
+    e.preventDefault();
+    if (!valid) return;
+    onSave(spool.id, {
+      id: uid("e"),
+      date,
+      grams: delta,
+      note: note.trim(),
+      kind: WEIGH,
+      measuredG: measured
+    });
+    onClose();
+  };
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Pesar carrete",
+    onClose: onClose,
+    footer: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn btn-ghost",
+      onClick: onClose
+    }, "Cancelar"), /*#__PURE__*/React.createElement("button", {
+      type: "submit",
+      form: "weigh-form",
+      className: "btn btn-primary",
+      disabled: !valid
+    }, "Guardar pesaje"))
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "log-head"
+  }, /*#__PURE__*/React.createElement(Swatch, {
+    hex: spool.hex,
+    hex2: spool.hex2,
+    size: 40,
+    remaining: spoolPct(spool)
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "log-name"
+  }, spool.colorName), /*#__PURE__*/React.createElement("div", {
+    className: "muted small"
+  }, spool.material, spool.line ? ` · ${spool.line}` : "", " \xB7 estimado ", formatG(estimated)))), /*#__PURE__*/React.createElement("p", {
+    className: "tip"
+  }, /*#__PURE__*/React.createElement(Icon.Scale, null), " Anota s\xF3lo el ", /*#__PURE__*/React.createElement("b", null, "filamento"), ": pon el carrete en la pesa y r\xE9stale el carrete vac\xEDo (Bambu: ~250 g el pl\xE1stico, ~140 g el de cart\xF3n)."), /*#__PURE__*/React.createElement("form", {
+    id: "weigh-form",
+    onSubmit: submit
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "form-grid"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Filamento restante (g)"
+  }, /*#__PURE__*/React.createElement("input", {
+    autoFocus: true,
+    value: grams,
+    onChange: e => setGrams(e.target.value),
+    inputMode: "decimal",
+    className: "mono",
+    placeholder: "0"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Fecha"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: date,
+    onChange: e => setDate(e.target.value)
+  }))), /*#__PURE__*/React.createElement(Field, {
+    label: "Nota (opcional)"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: note,
+    onChange: e => setNote(e.target.value),
+    placeholder: "Ej: pesado con la pesa de cocina"
+  })), valid && /*#__PURE__*/React.createElement("div", {
+    className: "weigh-preview"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Estimado ahora"), " ", /*#__PURE__*/React.createElement("b", {
+    className: "mono"
+  }, formatG(estimated))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Medido en pesa"), " ", /*#__PURE__*/React.createElement("b", {
+    className: "mono"
+  }, formatG(measured))), /*#__PURE__*/React.createElement("div", {
+    className: "weigh-delta"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Ajuste"), " ", /*#__PURE__*/React.createElement("b", {
+    className: "mono"
+  }, delta === 0 ? "sin cambios" : `${delta > 0 ? "−" : "+"}${formatG(Math.abs(delta))}`), cost != null && delta !== 0 && /*#__PURE__*/React.createElement("span", {
+    className: "muted small"
+  }, " (", formatCLPSigned(-cost), " en valor)"))), over && /*#__PURE__*/React.createElement("p", {
+    className: "warn"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " Mediste m\xE1s que el peso inicial del carrete (", formatG(initial), "). Si el carrete tra\xEDa m\xE1s filamento, corrige el peso inicial en \xABEditar\xBB.")));
+}
+
+/* ============================================================
    Tarjeta de carrete
    ============================================================ */
 function SpoolCard({
   spool,
   onLog,
+  onWeigh,
   onEdit,
   onArchive,
   onDelete,
@@ -916,6 +1099,8 @@ function SpoolCard({
   const used = spoolUsed(spool);
   const spent = spoolSpent(spool);
   const entries = (spool.entries || []).slice().reverse();
+  const weighed = lastWeighing(spool);
+  const anyWeigh = entries.some(isWeigh);
   return /*#__PURE__*/React.createElement("div", {
     className: "card" + (spool.archived ? " card--archived" : "")
   }, /*#__PURE__*/React.createElement("div", {
@@ -936,7 +1121,10 @@ function SpoolCard({
     className: "badge badge--ams"
   }, spool.amsSlot), spool.sealed && /*#__PURE__*/React.createElement("span", {
     className: "badge badge--seal"
-  }, /*#__PURE__*/React.createElement(Icon.Lock, null), " Sellado"), low && !spool.archived && /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement(Icon.Lock, null), " Sellado"), weighed && /*#__PURE__*/React.createElement("span", {
+    className: "badge badge--weigh" + (weighed.printsSince ? " is-stale" : ""),
+    title: weighed.printsSince ? `Pesado el ${fmtDate(weighed.date)}; después se registraron ${weighed.printsSince} impresión(es), así que el restante vuelve a ser estimado` : `Pesado en pesa el ${fmtDate(weighed.date)}: cantidad real, no estimada`
+  }, /*#__PURE__*/React.createElement(Icon.Scale, null), " Pesado ", fmtDate(weighed.date), weighed.printsSince ? ` +${weighed.printsSince}` : ""), low && !spool.archived && /*#__PURE__*/React.createElement("span", {
     className: "badge badge--low"
   }, /*#__PURE__*/React.createElement(Icon.Alert, null), " Bajo")), /*#__PURE__*/React.createElement("div", {
     className: "card-sub"
@@ -965,10 +1153,15 @@ function SpoolCard({
     className: "btn btn-sm btn-primary",
     onClick: () => onLog(spool),
     disabled: spool.archived
-  }, /*#__PURE__*/React.createElement(Icon.Printer, null), " Impresi\xF3n"), (spool.entries || []).length > 0 && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(Icon.Printer, null), " Impresi\xF3n"), /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-sm btn-ghost",
+    onClick: () => onWeigh(spool),
+    disabled: spool.archived,
+    title: "Ajustar el restante a lo que marca la pesa"
+  }, /*#__PURE__*/React.createElement(Icon.Scale, null), " Pesar"), entries.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "btn btn-sm btn-ghost",
     onClick: () => setOpen(o => !o)
-  }, entries.length, " usos ", /*#__PURE__*/React.createElement(Icon.Chevron, {
+  }, entries.length, " ", anyWeigh ? "registros" : "usos", " ", /*#__PURE__*/React.createElement(Icon.Chevron, {
     style: {
       transform: open ? "rotate(180deg)" : "none"
     }
@@ -994,19 +1187,20 @@ function SpoolCard({
     className: "entries"
   }, entries.map(e => {
     const cost = gramsCost(spool, e.grams);
+    const weigh = isWeigh(e);
     return /*#__PURE__*/React.createElement("div", {
       key: e.id,
-      className: "entry"
+      className: "entry" + (weigh ? " entry--weigh" : "")
     }, /*#__PURE__*/React.createElement("span", {
       className: "entry-date"
     }, fmtDate(e.date)), /*#__PURE__*/React.createElement("span", {
       className: "entry-g mono"
     }, formatG(e.grams)), /*#__PURE__*/React.createElement("span", {
       className: "entry-cost mono",
-      title: "Costo del filamento usado"
-    }, cost != null ? formatCLP(cost) : "—"), /*#__PURE__*/React.createElement("span", {
+      title: weigh ? "Ajuste de valor por el pesaje" : "Costo del filamento usado"
+    }, cost != null ? formatCLPSigned(cost) : "—"), /*#__PURE__*/React.createElement("span", {
       className: "entry-note muted"
-    }, e.note || ""), /*#__PURE__*/React.createElement("button", {
+    }, weigh ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Icon.Scale, null), " Pesaje", e.measuredG != null ? `: ${formatG(e.measuredG)}` : "", e.note ? ` · ${e.note}` : "") : e.note || ""), /*#__PURE__*/React.createElement("button", {
       className: "icon-btn icon-btn--sm",
       title: "Quitar",
       onClick: () => onRemoveEntry(spool.id, e.id)
@@ -1019,7 +1213,7 @@ function SpoolCard({
     className: "entry-g mono"
   }, formatG(used)), /*#__PURE__*/React.createElement("span", {
     className: "entry-cost mono"
-  }, spent != null ? formatCLP(spent) : "—"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null))));
+  }, spent != null ? formatCLPSigned(spent) : "—"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null))));
 }
 
 /* ============================================================
@@ -1161,12 +1355,260 @@ function CarretesView({
     key: s.id,
     spool: s,
     onLog: actions.log,
+    onWeigh: actions.weigh,
     onEdit: actions.edit,
     onArchive: actions.archive,
     onDelete: actions.remove,
     onToggleSeal: actions.toggleSeal,
     onRemoveEntry: actions.removeEntry
   }))));
+}
+
+/* ============================================================
+   Vista: Impresiones (historial global de registros)
+   ============================================================ */
+const PERIOD_OPTIONS = [{
+  id: "todo",
+  label: "Todo el historial"
+}, {
+  id: "30d",
+  label: "Últimos 30 días"
+}, {
+  id: "mes",
+  label: "Este mes"
+}, {
+  id: "mes-1",
+  label: "Mes pasado"
+}, {
+  id: "anio",
+  label: "Este año"
+}];
+// Rango [from, to] en ISO para comparar las fechas como texto. null = sin filtro.
+function periodRange(period) {
+  const today = todayISO();
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const pad = n => String(n).padStart(2, "0");
+  switch (period) {
+    case "30d":
+      {
+        const d = new Date(today + "T00:00:00");
+        d.setDate(d.getDate() - 29);
+        return {
+          from: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+          to: today
+        };
+      }
+    case "mes":
+      return {
+        from: `${year}-${pad(month)}-01`,
+        to: `${year}-${pad(month)}-31`
+      };
+    case "mes-1":
+      {
+        const y = month === 1 ? year - 1 : year;
+        const m = month === 1 ? 12 : month - 1;
+        return {
+          from: `${y}-${pad(m)}-01`,
+          to: `${y}-${pad(m)}-31`
+        };
+      }
+    case "anio":
+      return {
+        from: `${year}-01-01`,
+        to: `${year}-12-31`
+      };
+    default:
+      return null;
+  }
+}
+const HIST_SORT_OPTIONS = [{
+  id: "date-desc",
+  label: "Más reciente"
+}, {
+  id: "date-asc",
+  label: "Más antigua"
+}, {
+  id: "g-desc",
+  label: "Más gramos"
+}, {
+  id: "cost-desc",
+  label: "Más caro"
+}];
+function sortEntryRows(list, sort) {
+  const arr = list.slice();
+  switch (sort) {
+    case "date-asc":
+      return arr.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    case "g-desc":
+      return arr.sort((a, b) => Math.abs(b.grams) - Math.abs(a.grams));
+    case "cost-desc":
+      return arr.sort((a, b) => Math.abs(b.cost || 0) - Math.abs(a.cost || 0));
+    case "date-desc":
+    default:
+      return arr.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }
+}
+function ImpresionesView({
+  spools,
+  onRemoveEntry,
+  onPickColor
+}) {
+  const [query, setQuery] = useState("");
+  const [material, setMaterial] = useState("");
+  const [period, setPeriod] = useState("todo");
+  const [kind, setKind] = useState("prints"); // prints | all | weigh
+  const [sort, setSort] = useState("date-desc");
+
+  // Incluye carretes archivados a propósito: una impresión pasada sigue contando
+  // aunque el carrete ya se haya terminado y archivado.
+  const all = useMemo(() => allEntries(spools), [spools]);
+  const materials = useMemo(() => Array.from(new Set(all.map(r => r.spool.material))).sort(), [all]);
+  const rows = useMemo(() => {
+    const range = periodRange(period);
+    const needle = query.trim().toLowerCase();
+    let list = all;
+    if (kind === "prints") list = list.filter(r => !isWeigh(r));else if (kind === "weigh") list = list.filter(isWeigh);
+    if (material) list = list.filter(r => r.spool.material === material);
+    if (range) list = list.filter(r => r.date >= range.from && r.date <= range.to);
+    if (needle) {
+      list = list.filter(r => `${r.note} ${r.spool.colorName} ${r.spool.material} ${r.spool.line}`.toLowerCase().includes(needle));
+    }
+    return sortEntryRows(list, sort);
+  }, [all, query, material, period, kind, sort]);
+  const totalG = rows.reduce((s, r) => s + (Number(r.grams) || 0), 0);
+  const totalCost = rows.reduce((s, r) => s + (r.cost || 0), 0);
+  const noPrice = rows.filter(r => r.cost == null).length;
+  const avgCost = rows.length - noPrice > 0 ? totalCost / (rows.length - noPrice) : null;
+  const grouped = sort === "date-desc" || sort === "date-asc";
+  let lastMonth = null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "view"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "stats"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, rows.length), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, kind === "weigh" ? "pesajes" : "registros")), /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, formatKg(totalG)), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "filamento")), /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, formatCLP(totalCost)), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "costo total")), /*#__PURE__*/React.createElement("div", {
+    className: "stat"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "stat-num"
+  }, avgCost != null ? formatCLP(avgCost) : "—"), /*#__PURE__*/React.createElement("span", {
+    className: "stat-label"
+  }, "promedio"))), /*#__PURE__*/React.createElement("div", {
+    className: "toolbar"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "search"
+  }, /*#__PURE__*/React.createElement(Icon.Search, null), /*#__PURE__*/React.createElement("input", {
+    value: query,
+    onChange: e => setQuery(e.target.value),
+    placeholder: "Buscar por nota, color o material\u2026"
+  }), query ? /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn icon-btn--sm",
+    title: "Limpiar",
+    onClick: () => setQuery("")
+  }, /*#__PURE__*/React.createElement(Icon.X, null)) : null), /*#__PURE__*/React.createElement("select", {
+    value: period,
+    onChange: e => setPeriod(e.target.value),
+    title: "Per\xEDodo"
+  }, PERIOD_OPTIONS.map(o => /*#__PURE__*/React.createElement("option", {
+    key: o.id,
+    value: o.id
+  }, o.label))), /*#__PURE__*/React.createElement("select", {
+    value: material,
+    onChange: e => setMaterial(e.target.value),
+    title: "Filtrar por material"
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "Todos los materiales"), materials.map(m => /*#__PURE__*/React.createElement("option", {
+    key: m,
+    value: m
+  }, m))), /*#__PURE__*/React.createElement("select", {
+    value: kind,
+    onChange: e => setKind(e.target.value),
+    title: "Tipo de registro"
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "prints"
+  }, "Solo impresiones"), /*#__PURE__*/React.createElement("option", {
+    value: "all"
+  }, "Impresiones y pesajes"), /*#__PURE__*/React.createElement("option", {
+    value: "weigh"
+  }, "Solo pesajes")), /*#__PURE__*/React.createElement("select", {
+    value: sort,
+    onChange: e => setSort(e.target.value),
+    title: "Ordenar por"
+  }, HIST_SORT_OPTIONS.map(o => /*#__PURE__*/React.createElement("option", {
+    key: o.id,
+    value: o.id
+  }, "Orden: ", o.label)))), rows.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "empty"
+  }, /*#__PURE__*/React.createElement(Icon.Printer, null), /*#__PURE__*/React.createElement("p", null, all.length === 0 ? "Todavía no registras impresiones. Usa «Impresión» en un carrete." : "Ningún registro coincide con estos filtros.")) : /*#__PURE__*/React.createElement("div", {
+    className: "hist"
+  }, rows.map(r => {
+    const weigh = isWeigh(r);
+    const month = monthLabel(r.date);
+    const header = grouped && month !== lastMonth ? month : null;
+    if (header) lastMonth = month;
+    return /*#__PURE__*/React.createElement(React.Fragment, {
+      key: r.spool.id + "/" + r.id
+    }, header && /*#__PURE__*/React.createElement("div", {
+      className: "hist-month"
+    }, header), /*#__PURE__*/React.createElement("div", {
+      className: "prow" + (weigh ? " prow--weigh" : "")
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "prow-date"
+    }, fmtDate(r.date)), /*#__PURE__*/React.createElement(Swatch, {
+      hex: r.spool.hex,
+      hex2: r.spool.hex2,
+      size: 30,
+      remaining: spoolPct(r.spool),
+      title: r.spool.colorName
+    }), /*#__PURE__*/React.createElement("button", {
+      className: "prow-spool",
+      title: `Ver carretes ${r.spool.colorName}`,
+      onClick: () => onPickColor(r.spool.colorName)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "prow-name"
+    }, r.spool.colorName), /*#__PURE__*/React.createElement("span", {
+      className: "tag",
+      style: {
+        "--tint": tintFor(r.spool.material)
+      }
+    }, r.spool.material), r.spool.archived && /*#__PURE__*/React.createElement("span", {
+      className: "muted small"
+    }, "archivado")), /*#__PURE__*/React.createElement("span", {
+      className: "prow-note muted",
+      "data-date": fmtDate(r.date)
+    }, weigh ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Icon.Scale, null), " Pesaje", r.measuredG != null ? `: ${formatG(r.measuredG)}` : "", r.note ? ` · ${r.note}` : "") : r.note || /*#__PURE__*/React.createElement("span", {
+      className: "prow-nonote"
+    }, "sin nota")), /*#__PURE__*/React.createElement("span", {
+      className: "prow-g mono"
+    }, formatG(r.grams)), /*#__PURE__*/React.createElement("span", {
+      className: "prow-cost mono",
+      title: r.cost == null ? "El carrete no tiene precio cargado" : "Costo del filamento"
+    }, r.cost != null ? formatCLPSigned(r.cost) : "—"), /*#__PURE__*/React.createElement("button", {
+      className: "icon-btn icon-btn--sm",
+      title: "Quitar registro",
+      onClick: () => onRemoveEntry(r.spool.id, r.id)
+    }, /*#__PURE__*/React.createElement(Icon.X, null))));
+  })), noPrice > 0 && /*#__PURE__*/React.createElement("p", {
+    className: "muted small"
+  }, noPrice, " registro(s) sin costo: su carrete no tiene precio por kilo cargado."));
 }
 
 /* ============================================================
@@ -1696,9 +2138,11 @@ function App() {
     copy[i] = sp;
     return copy;
   });
+
+  // Registrar una impresión abre el carrete; pesarlo no (se puede pesar sellado).
   const addEntry = (id, entry) => setSpools(list => list.map(s => s.id === id ? {
     ...s,
-    sealed: false,
+    sealed: isWeigh(entry) ? s.sealed : false,
     entries: [...(s.entries || []), entry]
   } : s));
   const removeEntry = (id, entryId) => setSpools(list => list.map(s => s.id === id ? {
@@ -1739,6 +2183,10 @@ function App() {
     }),
     log: sp => setModal({
       type: "log",
+      spool: sp
+    }),
+    weigh: sp => setModal({
+      type: "weigh",
       spool: sp
     }),
     archive,
@@ -1817,6 +2265,10 @@ function App() {
     id: "carretes",
     label: "Carretes",
     Icon: Icon.Spool
+  }, {
+    id: "impresiones",
+    label: "Impresiones",
+    Icon: Icon.Printer
   }, {
     id: "ams",
     label: "AMS",
@@ -1901,6 +2353,13 @@ function App() {
     setQuery: setSearch,
     sort: settings.sort,
     setSort: setSort
+  }), view === "impresiones" && /*#__PURE__*/React.createElement(ImpresionesView, {
+    spools: spools,
+    onRemoveEntry: removeEntry,
+    onPickColor: name => {
+      setSearch(name);
+      setView("carretes");
+    }
   }), view === "ams" && /*#__PURE__*/React.createElement(AMSView, {
     spools: spools,
     settings: settings,
@@ -1928,6 +2387,10 @@ function App() {
     onSave: upsertSpool,
     onClose: () => setModal(null)
   }), modal?.type === "log" && /*#__PURE__*/React.createElement(LogPrintModal, {
+    spool: spools.find(s => s.id === modal.spool.id) || modal.spool,
+    onSave: addEntry,
+    onClose: () => setModal(null)
+  }), modal?.type === "weigh" && /*#__PURE__*/React.createElement(WeighModal, {
     spool: spools.find(s => s.id === modal.spool.id) || modal.spool,
     onSave: addEntry,
     onClose: () => setModal(null)

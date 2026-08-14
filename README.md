@@ -7,6 +7,12 @@ Sin backend ni cuentas: todo vive en el `localStorage` de tu navegador.
 
 - **Carretes**: cada carrete físico es un registro con color, material, peso inicial y precio por kilo.
   Al imprimir registras los gramos usados, la app los descuenta y guarda el historial.
+- **Pesaje**: si pones el carrete en una pesa, anotas los gramos reales y la app corrige el restante
+  (queda como un ajuste en el historial). El carrete se marca con un icono de pesa ⚖ que se atenúa
+  cuando después registras impresiones y el número vuelve a ser estimado.
+- **Impresiones**: el historial completo en una sola lista, con la fecha, el carrete, los gramos y el
+  costo de cada impresión. Se puede buscar por nota o color, filtrar por período, material y tipo de
+  registro, y ordenar por fecha, gramos o costo; arriba se ve el total gastado y el promedio.
 - **Valor del stock**: cuánto dinero tienes en filamento, proporcional a lo que queda en cada carrete.
 - **Mis colores**: paleta rápida con solo los colores que tienes, agrupando los carretes repetidos.
 - **AMS**: hasta 4 unidades × 4 slots para saber qué carrete está cargado en cada posición.

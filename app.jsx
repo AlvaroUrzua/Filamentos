@@ -20,6 +20,10 @@ const FULL_SPOOL_G = 1000;
 // Umbral de "bajo": quedan menos de 150 g, sin importar el tamaño del carrete.
 const LOW_G = 150;
 
+// Tipo de entrada "pesaje": ajusta el restante al valor medido en la pesa.
+// Las entradas sin `kind` son impresiones (el caso normal).
+const WEIGH = "pesaje";
+
 // Clave v2.0 que guardaba el orden por separado; ahora vive dentro de settings.
 const LEGACY_SORT_KEY = "filamentos_v2_sort";
 
@@ -70,6 +74,13 @@ function uid(prefix) {
 function formatCLP(n) {
   const v = Math.round(Number(n) || 0);
   return "$" + v.toLocaleString("es-CL");
+}
+
+// Igual que formatCLP pero con el signo delante ("−$456"), no pegado al número
+// ("$-456"). Sólo los ajustes por pesaje pueden ser negativos.
+function formatCLPSigned(n) {
+  const v = Math.round(Number(n) || 0);
+  return v < 0 ? "−" + formatCLP(-v) : formatCLP(v);
 }
 
 // Acepta números escritos como se escriben en Chile: "16.990" (miles) y "16,99" (decimal),
@@ -141,7 +152,9 @@ function fmtDate(iso) {
 }
 
 // Un carrete: { id, colorName, hex, hex2, material, line, code, brand,
-//               initialG, entries:[{id,date,grams,note}], amsSlot, sealed, archived, pricePerKg, createdAt }
+//               initialG, entries:[{id,date,grams,note,kind?,measuredG?}], amsSlot, sealed, archived, pricePerKg, createdAt }
+// Una entrada con kind === WEIGH es un pesaje: `grams` es el ajuste (con signo) que
+// hace calzar el restante con `measuredG`, los gramos leídos en la pesa.
 function spoolUsed(sp) {
   return (sp.entries || []).reduce((s, e) => s + (Number(e.grams) || 0), 0);
 }
@@ -162,15 +175,52 @@ function spoolIsLow(sp) {
   return spoolRemaining(sp) < LOW_G;
 }
 // Costo en filamento de N gramos usados de este carrete. Null si el carrete no tiene precio.
+// Acepta gramos negativos: un pesaje puede devolver filamento que se creía gastado.
 function gramsCost(sp, grams) {
   const p = Number(sp && sp.pricePerKg);
   const g = Number(grams);
-  if (!isFinite(p) || p <= 0 || !isFinite(g) || g < 0) return null;
+  if (!isFinite(p) || p <= 0 || !isFinite(g)) return null;
   return (p * g) / 1000;
 }
 // Total gastado en el carrete (todos los usos registrados).
 function spoolSpent(sp) {
   return gramsCost(sp, spoolUsed(sp));
+}
+
+function isWeigh(e) {
+  return !!e && e.kind === WEIGH;
+}
+// Último pesaje del carrete: { date, measuredG, printsSince }, o null si nunca se pesó.
+// printsSince = impresiones registradas después de pesar; si es > 0, el restante volvió
+// a ser una estimación construida sobre la última medición.
+function lastWeighing(sp) {
+  const entries = (sp && sp.entries) || [];
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (isWeigh(entries[i])) {
+      return { date: entries[i].date, measuredG: entries[i].measuredG, printsSince: entries.length - 1 - i };
+    }
+  }
+  return null;
+}
+
+// Todas las entradas de todos los carretes, aplanadas para la vista Impresiones.
+// Cada fila lleva su carrete y el costo ya calculado: { ...entry, spool, cost }.
+function allEntries(spools) {
+  const out = [];
+  (spools || []).forEach((sp) => {
+    (sp.entries || []).forEach((e) => out.push({ ...e, spool: sp, cost: gramsCost(sp, e.grams) }));
+  });
+  return out;
+}
+
+// "2026-08-13" -> "Agosto 2026" (encabezado de grupo en el historial).
+function monthLabel(iso) {
+  const key = String(iso || "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(key)) return "Sin fecha";
+  const d = new Date(key + "-01T00:00:00");
+  if (isNaN(d)) return key;
+  const s = d.toLocaleDateString("es-CL", { month: "long", year: "numeric" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /* ============================================================
@@ -212,11 +262,16 @@ function sanitizeSpools(list) {
         if (!eid || entryIds.has(eid)) eid = uid("e");
         entryIds.add(eid);
         const grams = parseNum(e.grams);
+        const g = isFinite(grams) ? grams : 0;
+        const weigh = cleanStr(e.kind) === WEIGH;
+        const measured = parseNum(e.measuredG);
         return {
           id: eid,
           date: cleanStr(e.date) || todayISO(),
-          grams: roundG(isFinite(grams) ? Math.max(0, grams) : 0),
+          // Sólo un pesaje puede descontar gramos negativos (devolver filamento).
+          grams: roundG(weigh ? g : Math.max(0, g)),
           note: cleanStr(e.note),
+          ...(weigh ? { kind: WEIGH, measuredG: isFinite(measured) && measured >= 0 ? roundG(measured) : null } : {}),
         };
       });
 
@@ -304,6 +359,7 @@ const Icon = {
   Menu: svg(<><path d="M4 7h16M4 12h16M4 17h16" /></>),
   Alert: svg(<><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a1.8 1.8 0 0 0 1.6 2.7h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a1.8 1.8 0 0 0-3.4 0z" /></>),
   Check: svg(<><path d="M20 6L9 17l-5-5" /></>),
+  Scale: svg(<><path d="M12 4v16M8 20h8M5 7l7-2 7 2" /><path d="M5 7l-3 6.5a3.2 3.2 0 0 0 6 0z" /><path d="M19 7l-3 6.5a3.2 3.2 0 0 0 6 0z" /></>),
   Chevron: svg(<><path d="M6 9l6 6 6-6" /></>),
   Palette: svg(<><path d="M12 3a9 9 0 1 0 0 18c1 0 1.7-.8 1.7-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7z" /><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" /><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none" /><circle cx="16.5" cy="10.5" r="1" fill="currentColor" stroke="none" /></>),
 };
@@ -616,9 +672,77 @@ function LogPrintModal({ spool, onSave, onClose }) {
 }
 
 /* ============================================================
+   Pesar carrete (ajustar el restante a lo medido en la pesa)
+   ============================================================ */
+function WeighModal({ spool, onSave, onClose }) {
+  const estimated = spoolRemaining(spool);
+  const initial = Number(spool.initialG) || FULL_SPOOL_G;
+  const [grams, setGrams] = useState("");
+  const [date, setDate] = useState(todayISO());
+  const [note, setNote] = useState("");
+  const g = parseNum(grams);
+  const valid = isFinite(g) && g >= 0;
+  const measured = valid ? roundG(g) : null;
+  const delta = valid ? roundG(estimated - measured) : null; // gramos a descontar (puede ser negativo)
+  const over = valid && measured > initial;
+  const cost = valid ? gramsCost(spool, delta) : null;
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!valid) return;
+    onSave(spool.id, { id: uid("e"), date, grams: delta, note: note.trim(), kind: WEIGH, measuredG: measured });
+    onClose();
+  };
+
+  return (
+    <Modal title="Pesar carrete" onClose={onClose}
+      footer={<>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+        <button type="submit" form="weigh-form" className="btn btn-primary" disabled={!valid}>Guardar pesaje</button>
+      </>}>
+      <div className="log-head">
+        <Swatch hex={spool.hex} hex2={spool.hex2} size={40} remaining={spoolPct(spool)} />
+        <div>
+          <div className="log-name">{spool.colorName}</div>
+          <div className="muted small">{spool.material}{spool.line ? ` · ${spool.line}` : ""} · estimado {formatG(estimated)}</div>
+        </div>
+      </div>
+      <p className="tip"><Icon.Scale /> Anota sólo el <b>filamento</b>: pon el carrete en la pesa y réstale el carrete vacío (Bambu: ~250 g el plástico, ~140 g el de cartón).</p>
+      <form id="weigh-form" onSubmit={submit}>
+        <div className="form-grid">
+          <Field label="Filamento restante (g)">
+            <input autoFocus value={grams} onChange={(e) => setGrams(e.target.value)} inputMode="decimal" className="mono" placeholder="0" />
+          </Field>
+          <Field label="Fecha">
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Nota (opcional)">
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: pesado con la pesa de cocina" />
+        </Field>
+        {valid && (
+          <div className="weigh-preview">
+            <div><span className="muted">Estimado ahora</span> <b className="mono">{formatG(estimated)}</b></div>
+            <div><span className="muted">Medido en pesa</span> <b className="mono">{formatG(measured)}</b></div>
+            <div className="weigh-delta">
+              <span className="muted">Ajuste</span>{" "}
+              <b className="mono">{delta === 0 ? "sin cambios" : `${delta > 0 ? "−" : "+"}${formatG(Math.abs(delta))}`}</b>
+              {cost != null && delta !== 0 && <span className="muted small"> ({formatCLPSigned(-cost)} en valor)</span>}
+            </div>
+          </div>
+        )}
+        {over && (
+          <p className="warn"><Icon.Alert /> Mediste más que el peso inicial del carrete ({formatG(initial)}). Si el carrete traía más filamento, corrige el peso inicial en «Editar».</p>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+/* ============================================================
    Tarjeta de carrete
    ============================================================ */
-function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, onRemoveEntry }) {
+function SpoolCard({ spool, onLog, onWeigh, onEdit, onArchive, onDelete, onToggleSeal, onRemoveEntry }) {
   const [open, setOpen] = useState(false);
   const rem = spoolRemaining(spool);
   const pct = spoolPct(spool);
@@ -627,6 +751,8 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
   const used = spoolUsed(spool);
   const spent = spoolSpent(spool);
   const entries = (spool.entries || []).slice().reverse();
+  const weighed = lastWeighing(spool);
+  const anyWeigh = entries.some(isWeigh);
 
   return (
     <div className={"card" + (spool.archived ? " card--archived" : "")}>
@@ -637,6 +763,14 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
             <span className="card-name">{spool.colorName}</span>
             {spool.amsSlot && <span className="badge badge--ams">{spool.amsSlot}</span>}
             {spool.sealed && <span className="badge badge--seal"><Icon.Lock /> Sellado</span>}
+            {weighed && (
+              <span className={"badge badge--weigh" + (weighed.printsSince ? " is-stale" : "")}
+                    title={weighed.printsSince
+                      ? `Pesado el ${fmtDate(weighed.date)}; después se registraron ${weighed.printsSince} impresión(es), así que el restante vuelve a ser estimado`
+                      : `Pesado en pesa el ${fmtDate(weighed.date)}: cantidad real, no estimada`}>
+                <Icon.Scale /> Pesado {fmtDate(weighed.date)}{weighed.printsSince ? ` +${weighed.printsSince}` : ""}
+              </span>
+            )}
             {low && !spool.archived && <span className="badge badge--low"><Icon.Alert /> Bajo</span>}
           </div>
           <div className="card-sub">
@@ -656,9 +790,12 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
         <button className="btn btn-sm btn-primary" onClick={() => onLog(spool)} disabled={spool.archived}>
           <Icon.Printer /> Impresión
         </button>
-        {(spool.entries || []).length > 0 && (
+        <button className="btn btn-sm btn-ghost" onClick={() => onWeigh(spool)} disabled={spool.archived} title="Ajustar el restante a lo que marca la pesa">
+          <Icon.Scale /> Pesar
+        </button>
+        {entries.length > 0 && (
           <button className="btn btn-sm btn-ghost" onClick={() => setOpen((o) => !o)}>
-            {entries.length} usos <Icon.Chevron style={{ transform: open ? "rotate(180deg)" : "none" }} />
+            {entries.length} {anyWeigh ? "registros" : "usos"} <Icon.Chevron style={{ transform: open ? "rotate(180deg)" : "none" }} />
           </button>
         )}
         <div className="card-actions-right">
@@ -672,12 +809,17 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
         <div className="entries">
           {entries.map((e) => {
             const cost = gramsCost(spool, e.grams);
+            const weigh = isWeigh(e);
             return (
-              <div key={e.id} className="entry">
+              <div key={e.id} className={"entry" + (weigh ? " entry--weigh" : "")}>
                 <span className="entry-date">{fmtDate(e.date)}</span>
                 <span className="entry-g mono">{formatG(e.grams)}</span>
-                <span className="entry-cost mono" title="Costo del filamento usado">{cost != null ? formatCLP(cost) : "—"}</span>
-                <span className="entry-note muted">{e.note || ""}</span>
+                <span className="entry-cost mono" title={weigh ? "Ajuste de valor por el pesaje" : "Costo del filamento usado"}>{cost != null ? formatCLPSigned(cost) : "—"}</span>
+                <span className="entry-note muted">
+                  {weigh
+                    ? <><Icon.Scale /> Pesaje{e.measuredG != null ? `: ${formatG(e.measuredG)}` : ""}{e.note ? ` · ${e.note}` : ""}</>
+                    : (e.note || "")}
+                </span>
                 <button className="icon-btn icon-btn--sm" title="Quitar" onClick={() => onRemoveEntry(spool.id, e.id)}><Icon.X /></button>
               </div>
             );
@@ -685,7 +827,7 @@ function SpoolCard({ spool, onLog, onEdit, onArchive, onDelete, onToggleSeal, on
           <div className="entry entry--total">
             <span className="entry-date">Total</span>
             <span className="entry-g mono">{formatG(used)}</span>
-            <span className="entry-cost mono">{spent != null ? formatCLP(spent) : "—"}</span>
+            <span className="entry-cost mono">{spent != null ? formatCLPSigned(spent) : "—"}</span>
             <span />
             <span />
           </div>
@@ -791,11 +933,184 @@ function CarretesView({ spools, actions, query, setQuery, sort, setSort }) {
         <div className="cards">
           {visible.map((s) => (
             <SpoolCard key={s.id} spool={s}
-              onLog={actions.log} onEdit={actions.edit} onArchive={actions.archive}
+              onLog={actions.log} onWeigh={actions.weigh} onEdit={actions.edit} onArchive={actions.archive}
               onDelete={actions.remove} onToggleSeal={actions.toggleSeal} onRemoveEntry={actions.removeEntry} />
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ============================================================
+   Vista: Impresiones (historial global de registros)
+   ============================================================ */
+const PERIOD_OPTIONS = [
+  { id: "todo", label: "Todo el historial" },
+  { id: "30d", label: "Últimos 30 días" },
+  { id: "mes", label: "Este mes" },
+  { id: "mes-1", label: "Mes pasado" },
+  { id: "anio", label: "Este año" },
+];
+// Rango [from, to] en ISO para comparar las fechas como texto. null = sin filtro.
+function periodRange(period) {
+  const today = todayISO();
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const pad = (n) => String(n).padStart(2, "0");
+  switch (period) {
+    case "30d": {
+      const d = new Date(today + "T00:00:00");
+      d.setDate(d.getDate() - 29);
+      return { from: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, to: today };
+    }
+    case "mes":
+      return { from: `${year}-${pad(month)}-01`, to: `${year}-${pad(month)}-31` };
+    case "mes-1": {
+      const y = month === 1 ? year - 1 : year;
+      const m = month === 1 ? 12 : month - 1;
+      return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-31` };
+    }
+    case "anio":
+      return { from: `${year}-01-01`, to: `${year}-12-31` };
+    default:
+      return null;
+  }
+}
+
+const HIST_SORT_OPTIONS = [
+  { id: "date-desc", label: "Más reciente" },
+  { id: "date-asc", label: "Más antigua" },
+  { id: "g-desc", label: "Más gramos" },
+  { id: "cost-desc", label: "Más caro" },
+];
+function sortEntryRows(list, sort) {
+  const arr = list.slice();
+  switch (sort) {
+    case "date-asc":
+      return arr.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    case "g-desc":
+      return arr.sort((a, b) => Math.abs(b.grams) - Math.abs(a.grams));
+    case "cost-desc":
+      return arr.sort((a, b) => Math.abs(b.cost || 0) - Math.abs(a.cost || 0));
+    case "date-desc":
+    default:
+      return arr.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }
+}
+
+function ImpresionesView({ spools, onRemoveEntry, onPickColor }) {
+  const [query, setQuery] = useState("");
+  const [material, setMaterial] = useState("");
+  const [period, setPeriod] = useState("todo");
+  const [kind, setKind] = useState("prints"); // prints | all | weigh
+  const [sort, setSort] = useState("date-desc");
+
+  // Incluye carretes archivados a propósito: una impresión pasada sigue contando
+  // aunque el carrete ya se haya terminado y archivado.
+  const all = useMemo(() => allEntries(spools), [spools]);
+  const materials = useMemo(
+    () => Array.from(new Set(all.map((r) => r.spool.material))).sort(),
+    [all]
+  );
+
+  const rows = useMemo(() => {
+    const range = periodRange(period);
+    const needle = query.trim().toLowerCase();
+    let list = all;
+    if (kind === "prints") list = list.filter((r) => !isWeigh(r));
+    else if (kind === "weigh") list = list.filter(isWeigh);
+    if (material) list = list.filter((r) => r.spool.material === material);
+    if (range) list = list.filter((r) => r.date >= range.from && r.date <= range.to);
+    if (needle) {
+      list = list.filter((r) =>
+        `${r.note} ${r.spool.colorName} ${r.spool.material} ${r.spool.line}`.toLowerCase().includes(needle));
+    }
+    return sortEntryRows(list, sort);
+  }, [all, query, material, period, kind, sort]);
+
+  const totalG = rows.reduce((s, r) => s + (Number(r.grams) || 0), 0);
+  const totalCost = rows.reduce((s, r) => s + (r.cost || 0), 0);
+  const noPrice = rows.filter((r) => r.cost == null).length;
+  const avgCost = rows.length - noPrice > 0 ? totalCost / (rows.length - noPrice) : null;
+  const grouped = sort === "date-desc" || sort === "date-asc";
+
+  let lastMonth = null;
+
+  return (
+    <div className="view">
+      <div className="stats">
+        <div className="stat"><span className="stat-num">{rows.length}</span><span className="stat-label">{kind === "weigh" ? "pesajes" : "registros"}</span></div>
+        <div className="stat"><span className="stat-num">{formatKg(totalG)}</span><span className="stat-label">filamento</span></div>
+        <div className="stat"><span className="stat-num">{formatCLP(totalCost)}</span><span className="stat-label">costo total</span></div>
+        <div className="stat"><span className="stat-num">{avgCost != null ? formatCLP(avgCost) : "—"}</span><span className="stat-label">promedio</span></div>
+      </div>
+
+      <div className="toolbar">
+        <div className="search">
+          <Icon.Search />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por nota, color o material…" />
+          {query ? <button className="icon-btn icon-btn--sm" title="Limpiar" onClick={() => setQuery("")}><Icon.X /></button> : null}
+        </div>
+        <select value={period} onChange={(e) => setPeriod(e.target.value)} title="Período">
+          {PERIOD_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+        <select value={material} onChange={(e) => setMaterial(e.target.value)} title="Filtrar por material">
+          <option value="">Todos los materiales</option>
+          {materials.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <select value={kind} onChange={(e) => setKind(e.target.value)} title="Tipo de registro">
+          <option value="prints">Solo impresiones</option>
+          <option value="all">Impresiones y pesajes</option>
+          <option value="weigh">Solo pesajes</option>
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value)} title="Ordenar por">
+          {HIST_SORT_OPTIONS.map((o) => <option key={o.id} value={o.id}>Orden: {o.label}</option>)}
+        </select>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="empty">
+          <Icon.Printer />
+          <p>{all.length === 0
+            ? "Todavía no registras impresiones. Usa «Impresión» en un carrete."
+            : "Ningún registro coincide con estos filtros."}</p>
+        </div>
+      ) : (
+        <div className="hist">
+          {rows.map((r) => {
+            const weigh = isWeigh(r);
+            const month = monthLabel(r.date);
+            const header = grouped && month !== lastMonth ? month : null;
+            if (header) lastMonth = month;
+            return (
+              <React.Fragment key={r.spool.id + "/" + r.id}>
+                {header && <div className="hist-month">{header}</div>}
+                <div className={"prow" + (weigh ? " prow--weigh" : "")}>
+                  <span className="prow-date">{fmtDate(r.date)}</span>
+                  <Swatch hex={r.spool.hex} hex2={r.spool.hex2} size={30} remaining={spoolPct(r.spool)} title={r.spool.colorName} />
+                  <button className="prow-spool" title={`Ver carretes ${r.spool.colorName}`} onClick={() => onPickColor(r.spool.colorName)}>
+                    <span className="prow-name">{r.spool.colorName}</span>
+                    <span className="tag" style={{ "--tint": tintFor(r.spool.material) }}>{r.spool.material}</span>
+                    {r.spool.archived && <span className="muted small">archivado</span>}
+                  </button>
+                  <span className="prow-note muted" data-date={fmtDate(r.date)}>
+                    {weigh
+                      ? <><Icon.Scale /> Pesaje{r.measuredG != null ? `: ${formatG(r.measuredG)}` : ""}{r.note ? ` · ${r.note}` : ""}</>
+                      : (r.note || <span className="prow-nonote">sin nota</span>)}
+                  </span>
+                  <span className="prow-g mono">{formatG(r.grams)}</span>
+                  <span className="prow-cost mono" title={r.cost == null ? "El carrete no tiene precio cargado" : "Costo del filamento"}>
+                    {r.cost != null ? formatCLPSigned(r.cost) : "—"}
+                  </span>
+                  <button className="icon-btn icon-btn--sm" title="Quitar registro" onClick={() => onRemoveEntry(r.spool.id, r.id)}><Icon.X /></button>
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      )}
+      {noPrice > 0 && <p className="muted small">{noPrice} registro(s) sin costo: su carrete no tiene precio por kilo cargado.</p>}
     </div>
   );
 }
@@ -1146,8 +1461,9 @@ function App() {
     const copy = list.slice(); copy[i] = sp; return copy;
   });
 
+  // Registrar una impresión abre el carrete; pesarlo no (se puede pesar sellado).
   const addEntry = (id, entry) => setSpools((list) => list.map((s) =>
-    s.id === id ? { ...s, sealed: false, entries: [...(s.entries || []), entry] } : s));
+    s.id === id ? { ...s, sealed: isWeigh(entry) ? s.sealed : false, entries: [...(s.entries || []), entry] } : s));
 
   const removeEntry = (id, entryId) => setSpools((list) => list.map((s) =>
     s.id === id ? { ...s, entries: (s.entries || []).filter((e) => e.id !== entryId) } : s));
@@ -1171,6 +1487,7 @@ function App() {
     newSpool: () => setModal({ type: "spool" }),
     edit: (sp) => setModal({ type: "spool", spool: sp }),
     log: (sp) => setModal({ type: "log", spool: sp }),
+    weigh: (sp) => setModal({ type: "weigh", spool: sp }),
     archive, remove, toggleSeal, removeEntry,
   };
 
@@ -1221,6 +1538,7 @@ function App() {
 
   const NAV = [
     { id: "carretes", label: "Carretes", Icon: Icon.Spool },
+    { id: "impresiones", label: "Impresiones", Icon: Icon.Printer },
     { id: "ams", label: "AMS", Icon: Icon.Ams },
     { id: "calc", label: "Calculadora", Icon: Icon.Calc },
   ];
@@ -1262,6 +1580,8 @@ function App() {
 
       <main className="content">
         {view === "carretes" && <CarretesView spools={spools} actions={actions} query={search} setQuery={setSearch} sort={settings.sort} setSort={setSort} />}
+        {view === "impresiones" && <ImpresionesView spools={spools} onRemoveEntry={removeEntry}
+          onPickColor={(name) => { setSearch(name); setView("carretes"); }} />}
         {view === "ams" && <AMSView spools={spools} settings={settings} setSettings={setSettings} onAssign={(slot) => setModal({ type: "assign", slot })} />}
         {view === "calc" && <CalcView calc={calc} setCalc={setCalc} spools={spools} />}
       </main>
@@ -1278,6 +1598,7 @@ function App() {
 
       {modal?.type === "spool" && <SpoolForm spool={modal.spool} onSave={upsertSpool} onClose={() => setModal(null)} />}
       {modal?.type === "log" && <LogPrintModal spool={spools.find((s) => s.id === modal.spool.id) || modal.spool} onSave={addEntry} onClose={() => setModal(null)} />}
+      {modal?.type === "weigh" && <WeighModal spool={spools.find((s) => s.id === modal.spool.id) || modal.spool} onSave={addEntry} onClose={() => setModal(null)} />}
       {modal?.type === "assign" && <AssignModal slot={modal.slot} spools={spools} onPick={assign} onClose={() => setModal(null)} />}
       {modal?.type === "palette" && <PaletteModal spools={spools} onClose={() => setModal(null)} onPick={(name) => { setSearch(name); setView("carretes"); setModal(null); }} />}
     </div>
