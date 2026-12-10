@@ -445,3 +445,14 @@ input, select { font-family: inherit; }
 .pal-name { font-size: 13px; font-weight: 600; line-height: 1.25; }
 .pal-g { font-size: 12px; color: var(--muted); }
 .pal-g.is-low { color: var(--warn); }
+
+/* Tara del pesaje: casilla + gramos editables (carrete vacío, cartón) */
+.tare { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; margin: -2px 0 14px; }
+.tare .check { margin-top: 0; }
+.tare-g { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.tare-g input {
+  width: 72px; text-align: right; padding: 6px 8px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
+}
+.tare-g input:focus { outline: none; border-color: var(--accent); }
+.tare-g input:disabled { opacity: .45; }

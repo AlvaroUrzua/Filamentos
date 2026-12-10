@@ -17,6 +17,8 @@ const SETTINGS_KEY = "filamentos_v2_settings";
 const CALC_KEY = "filamentos_v2_calc";
 const CATALOG = Array.isArray(window.FILAMENT_DATA) ? window.FILAMENT_DATA : [];
 const CATALOG_BY_ID = new Map(CATALOG.map(f => [f.id, f]));
+// Lo que ofrece el selector: sin las entradas `legacy` (solo existen para resolver backups v1).
+const PICKER_CATALOG = CATALOG.filter(f => !f.legacy);
 const SLOTS_PER_UNIT = 4;
 const UNIT_LABELS = ["A", "B", "C", "D"];
 
@@ -37,10 +39,31 @@ const THEME_COLORS = {
   dark: "#0f1512",
   light: "#f4f6f4"
 };
+
+// tare: lo que se resta de la lectura de la pesa al pesar un carrete. Cada ítem guarda en
+// settings.tare sus gramos (`<key>G`) y si está marcado (`<key>`).
+const TARE_ITEMS = [{
+  key: "spool",
+  label: "Restar carrete",
+  g: 211,
+  on: true
+}, {
+  key: "card",
+  label: "Restar cartón",
+  g: 27,
+  on: true
+}, {
+  key: "bag",
+  label: "Restar bolsa (clip + sílica)",
+  g: 27,
+  on: false
+}];
+const TARE_DEFAULTS = Object.fromEntries(TARE_ITEMS.flatMap(t => [[t.key + "G", t.g], [t.key, t.on]]));
 const SETTINGS_DEFAULTS = {
   theme: "dark",
   amsUnits: 1,
-  sort: "rem-desc"
+  sort: "rem-desc",
+  tare: TARE_DEFAULTS
 };
 const CALC_DEFAULTS = {
   pricePerKg: 16990,
@@ -360,8 +383,21 @@ function sanitizeSettings(s) {
     ...src,
     theme: src.theme === "light" ? "light" : "dark",
     amsUnits: isFinite(units) ? Math.max(1, Math.min(UNIT_LABELS.length, units)) : SETTINGS_DEFAULTS.amsUnits,
-    sort: SORT_OPTIONS.some(o => o.id === src.sort) ? src.sort : SETTINGS_DEFAULTS.sort
+    sort: SORT_OPTIONS.some(o => o.id === src.sort) ? src.sort : SETTINGS_DEFAULTS.sort,
+    tare: sanitizeTare(src.tare)
   };
+}
+function sanitizeTare(t) {
+  const src = t && typeof t === "object" ? t : {};
+  const grams = (v, def) => {
+    const n = parseNum(v);
+    return isFinite(n) && n >= 0 && n <= 5000 ? roundG(n) : def;
+  };
+  return Object.fromEntries(TARE_ITEMS.flatMap(({
+    key,
+    g,
+    on
+  }) => [[key + "G", grams(src[key + "G"], g)], [key, typeof src[key] === "boolean" ? src[key] : on]]));
 }
 
 /* ============================================================
@@ -696,9 +732,13 @@ function SpoolForm({
     [k]: v
   }));
   const matches = useMemo(() => {
-    const q = pick.trim().toLowerCase();
-    if (!q) return CATALOG.slice(0, 40);
-    return CATALOG.filter(f => (f.name + " " + f.family + " " + f.line + " " + (f.code || "")).toLowerCase().includes(q)).slice(0, 40);
+    // Cada palabra debe aparecer (en cualquier orden): "petg basic", "pure blanco", "10101".
+    const words = pick.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return PICKER_CATALOG.slice(0, 40);
+    return PICKER_CATALOG.filter(f => {
+      const hay = (f.name + " " + f.family + " " + f.line + " " + (f.code || "")).toLowerCase();
+      return words.every(w => hay.includes(w));
+    }).slice(0, 40);
   }, [pick]);
   const applyCatalog = f => {
     setForm(prev => ({
@@ -976,6 +1016,8 @@ function LogPrintModal({
    ============================================================ */
 function WeighModal({
   spool,
+  tare,
+  setTare,
   onSave,
   onClose
 }) {
@@ -984,9 +1026,31 @@ function WeighModal({
   const [grams, setGrams] = useState("");
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState("");
-  const g = parseNum(grams);
-  const valid = isFinite(g) && g >= 0;
-  const measured = valid ? roundG(g) : null;
+  // Los gramos de la tara se editan como texto (para permitir "21," a medio escribir) y se
+  // guardan en settings.tare sólo cuando son un número válido, así quedan para la próxima vez.
+  const [tareTxt, setTareTxt] = useState(() => Object.fromEntries(TARE_ITEMS.map(({
+    key
+  }) => [key, String(tare[key + "G"]).replace(".", ",")])));
+  const editTare = (key, txt) => {
+    setTareTxt(t => ({
+      ...t,
+      [key]: txt
+    }));
+    const n = parseNum(txt);
+    if (isFinite(n) && n >= 0 && n <= 5000) setTare({
+      ...tare,
+      [key + "G"]: roundG(n)
+    });
+  };
+  const tareG = roundG(TARE_ITEMS.reduce((sum, {
+    key
+  }) => sum + (tare[key] ? tare[key + "G"] : 0), 0));
+  const reading = parseNum(grams);
+  const hasReading = isFinite(reading) && reading >= 0;
+  const net = hasReading ? roundG(reading - tareG) : null;
+  const underTare = hasReading && net < 0;
+  const valid = hasReading && !underTare;
+  const measured = valid ? net : null;
   const delta = valid ? roundG(estimated - measured) : null; // gramos a descontar (puede ser negativo)
   const over = valid && measured > initial;
   const cost = valid ? gramsCost(spool, delta) : null;
@@ -1029,13 +1093,13 @@ function WeighModal({
     className: "muted small"
   }, spool.material, spool.line ? ` · ${spool.line}` : "", " \xB7 estimado ", formatG(estimated)))), /*#__PURE__*/React.createElement("p", {
     className: "tip"
-  }, /*#__PURE__*/React.createElement(Icon.Scale, null), " Anota s\xF3lo el ", /*#__PURE__*/React.createElement("b", null, "filamento"), ": pon el carrete en la pesa y r\xE9stale el carrete vac\xEDo (Bambu: ~250 g el pl\xE1stico, ~140 g el de cart\xF3n)."), /*#__PURE__*/React.createElement("form", {
+  }, /*#__PURE__*/React.createElement(Icon.Scale, null), " Pon el carrete en la pesa y anota lo que marca. Marca lo que tiene puesto para que se reste y quede s\xF3lo el ", /*#__PURE__*/React.createElement("b", null, "filamento"), "."), /*#__PURE__*/React.createElement("form", {
     id: "weigh-form",
     onSubmit: submit
   }, /*#__PURE__*/React.createElement("div", {
     className: "form-grid"
   }, /*#__PURE__*/React.createElement(Field, {
-    label: "Filamento restante (g)"
+    label: "Lectura de la pesa (g)"
   }, /*#__PURE__*/React.createElement("input", {
     autoFocus: true,
     value: grams,
@@ -1049,23 +1113,54 @@ function WeighModal({
     type: "date",
     value: date,
     onChange: e => setDate(e.target.value)
-  }))), /*#__PURE__*/React.createElement(Field, {
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "tare"
+  }, TARE_ITEMS.map(({
+    key,
+    label
+  }) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: key
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "check"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: tare[key],
+    onChange: e => setTare({
+      ...tare,
+      [key]: e.target.checked
+    })
+  }), label), /*#__PURE__*/React.createElement("span", {
+    className: "tare-g"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: tareTxt[key],
+    onChange: e => editTare(key, e.target.value),
+    disabled: !tare[key],
+    inputMode: "decimal",
+    className: "mono",
+    "aria-label": `${label}: gramos`
+  }), " g")))), /*#__PURE__*/React.createElement(Field, {
     label: "Nota (opcional)"
   }, /*#__PURE__*/React.createElement("input", {
     value: note,
     onChange: e => setNote(e.target.value),
     placeholder: "Ej: pesado con la pesa de cocina"
-  })), valid && /*#__PURE__*/React.createElement("div", {
+  })), underTare && /*#__PURE__*/React.createElement("p", {
+    className: "warn"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " La lectura (", formatG(reading), ") es menor que lo que se resta (", formatG(tareG), "). Revisa la lectura o desmarca lo que no tiene puesto."), valid && /*#__PURE__*/React.createElement("div", {
     className: "weigh-preview"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+  }, tareG > 0 && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Lectura \u2212 tara"), " ", /*#__PURE__*/React.createElement("span", {
+    className: "mono muted"
+  }, formatG(reading), " \u2212 ", formatG(tareG))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "Filamento medido"), " ", /*#__PURE__*/React.createElement("b", {
+    className: "mono"
+  }, formatG(measured))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
     className: "muted"
   }, "Estimado ahora"), " ", /*#__PURE__*/React.createElement("b", {
     className: "mono"
-  }, formatG(estimated))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
-    className: "muted"
-  }, "Medido en pesa"), " ", /*#__PURE__*/React.createElement("b", {
-    className: "mono"
-  }, formatG(measured))), /*#__PURE__*/React.createElement("div", {
+  }, formatG(estimated))), /*#__PURE__*/React.createElement("div", {
     className: "weigh-delta"
   }, /*#__PURE__*/React.createElement("span", {
     className: "muted"
@@ -2392,6 +2487,11 @@ function App() {
     onClose: () => setModal(null)
   }), modal?.type === "weigh" && /*#__PURE__*/React.createElement(WeighModal, {
     spool: spools.find(s => s.id === modal.spool.id) || modal.spool,
+    tare: sanitizeTare(settings.tare),
+    setTare: t => setSettings(s => ({
+      ...s,
+      tare: sanitizeTare(t)
+    })),
     onSave: addEntry,
     onClose: () => setModal(null)
   }), modal?.type === "assign" && /*#__PURE__*/React.createElement(AssignModal, {
