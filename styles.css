@@ -456,3 +456,16 @@ input, select { font-family: inherit; }
 }
 .tare-g input:focus { outline: none; border-color: var(--accent); }
 .tare-g input:disabled { opacity: .45; }
+
+/* ---------- respaldo en la nube ---------- */
+.sync-btn { position: relative; }
+.sync-btn::after { content: ""; position: absolute; right: 6px; bottom: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); border: 1px solid var(--surface); }
+.sync-btn.is-ok::after { background: var(--accent); }
+.sync-btn.is-pending::after { background: var(--warn); }
+.sync-btn.is-bad::after { background: var(--danger); }
+.sync-steps { margin: 0 0 14px; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+.sync-steps li { margin-bottom: 6px; }
+.sync-steps a, .modal-body p a { color: var(--accent-strong); }
+.sync-info { display: flex; flex-direction: column; gap: 6px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 14px; font-size: 13px; }
+.sync-info > div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.sync-choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }

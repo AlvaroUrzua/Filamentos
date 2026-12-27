@@ -15,6 +15,8 @@ const {
 const SPOOLS_KEY = "filamentos_v2_spools";
 const SETTINGS_KEY = "filamentos_v2_settings";
 const CALC_KEY = "filamentos_v2_calc";
+const SYNC_KEY = "filamentos_v2_sync"; // conexión con la nube; fuera de los backups
+
 const CATALOG = Array.isArray(window.FILAMENT_DATA) ? window.FILAMENT_DATA : [];
 const CATALOG_BY_ID = new Map(CATALOG.map(f => [f.id, f]));
 // Lo que ofrece el selector: sin las entradas `legacy` (solo existen para resolver backups v1).
@@ -524,6 +526,9 @@ const Icon = {
   }))),
   Upload: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
     d: "M12 21V9M8 13l4-4 4 4M4 3h16"
+  }))),
+  Cloud: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("path", {
+    d: "M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.2 3.9 3.9 0 0 1 17.5 18z"
   }))),
   Search: svg(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("circle", {
     cx: "11",
@@ -2080,6 +2085,701 @@ function CalcView({
 }
 
 /* ============================================================
+   Sincronización con un repositorio privado de GitHub
+   ============================================================ */
+const GH_API = "https://api.github.com";
+const SYNC_FILE = "filamentos.json";
+const SYNC_DELAY_MS = 3000; // espera tras el último cambio antes de subir
+const SYNC_RETRY_MS = 60000; // reintento cuando no hubo conexión
+
+// Se guarda aparte y NO viaja en los backups: contiene el token de este dispositivo.
+// sha = versión de la nube que ya conocemos; baseS/baseP = huellas de los carretes y las
+// preferencias en ese momento; pendS/pendP = huellas de una subida sin confirmar.
+const SYNC_DEFAULTS = {
+  repo: "",
+  token: "",
+  sha: null,
+  baseS: null,
+  baseP: null,
+  pendS: null,
+  pendP: null,
+  lastSync: null
+};
+
+// Huella de un valor JSON, sin depender del orden de las claves (hash cyrb53).
+function fingerprint(value) {
+  const str = JSON.stringify(value, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v) || "";
+  let h1 = 0xdeadbeef,
+    h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+// Lo que se sincroniza además de los carretes. El tema queda fuera: es de cada dispositivo.
+function syncPrefs(settings, calc) {
+  const {
+    theme,
+    ...rest
+  } = settings || {};
+  return {
+    settings: rest,
+    calc: calc || {}
+  };
+}
+function toBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function fromBase64(b64) {
+  const bin = atob(String(b64 || "").replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+// Acepta "usuario/repo" o la URL del repositorio. Null si no se entiende.
+function parseRepo(v) {
+  const s = String(v || "").trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/\/+$/, "").replace(/\.git$/i, "");
+  return /^[\w-]+\/[\w.-]+$/.test(s) ? s : null;
+}
+function syncError(message, code) {
+  const e = new Error(message);
+  e.code = code;
+  return e;
+}
+
+// Llama a la API de GitHub. Devuelve { status, body }; lanza un error legible salvo en `allow`.
+async function ghRequest(cfg, path, {
+  method = "GET",
+  body,
+  allow = []
+} = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  let res, json;
+  try {
+    res = await fetch(GH_API + path, {
+      method,
+      cache: "no-store",
+      // GitHub responde con max-age=60: sin esto se leería una versión vieja
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        Accept: "application/vnd.github+json"
+      },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    json = await res.json().catch(() => null);
+  } catch (e) {
+    throw syncError("Sin conexión con GitHub.", "offline");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.ok || allow.includes(res.status)) return {
+    status: res.status,
+    body: json
+  };
+  if (res.status === 401) throw syncError("GitHub rechazó el token: puede estar vencido o mal copiado.", "auth");
+  if (res.status === 403 || res.status === 429) {
+    throw syncError(/rate limit/i.test(json && json.message || "") ? "GitHub pide esperar un rato antes de seguir." : "El token no tiene permiso. Necesita «Contents: Read and write» sobre el repositorio.", "auth");
+  }
+  if (res.status === 404) throw syncError("No se encontró el repositorio, o el token no tiene acceso a él.", "auth");
+  throw syncError(`GitHub respondió con un error (${res.status}).`, "http");
+}
+
+// Nunca se sube nada a un repositorio que no sea privado.
+async function ghCheckRepo(cfg) {
+  const {
+    body
+  } = await ghRequest(cfg, `/repos/${cfg.repo}`);
+  if (!body || body.private !== true) throw syncError("Ese repositorio es público. Usa uno privado para tus datos.", "auth");
+}
+
+// Lee el respaldo. Null si todavía no existe.
+async function ghRead(cfg) {
+  const {
+    status,
+    body
+  } = await ghRequest(cfg, `/repos/${cfg.repo}/contents/${SYNC_FILE}`, {
+    allow: [404]
+  });
+  if (status === 404) return null;
+  let content = body && body.content;
+  if (!content) {
+    // sobre 1 MB el contenido viene por otra ruta
+    content = (await ghRequest(cfg, `/repos/${cfg.repo}/git/blobs/${body.sha}`)).body.content;
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(fromBase64(content));
+  } catch (e) {}
+  const d = parsed && parsed.data;
+  if (!d || parsed.version !== 2 || !Array.isArray(d.spools)) throw syncError("El archivo de la nube no es un respaldo válido.", "http");
+  const spools = sanitizeSpools(d.spools);
+  if (spools.length < d.spools.length) throw syncError("El respaldo de la nube tiene carretes dañados; no se tocó nada.", "http");
+  return {
+    sha: body.sha,
+    savedAt: cleanStr(parsed.exportedAt),
+    spools,
+    settings: d.settings && typeof d.settings === "object" ? d.settings : {},
+    calc: d.calc && typeof d.calc === "object" ? d.calc : {},
+    fpS: fingerprint(d.spools),
+    fpP: fingerprint(syncPrefs(d.settings, d.calc))
+  };
+}
+
+// Compara tres versiones (la última común, la local y la nube) y decide qué hacer.
+// Carretes y preferencias van por separado: sólo los carretes pueden dar conflicto.
+function planSync(cfg, local, remote) {
+  if (!remote) return {
+    action: "push"
+  };
+  const firstTime = !cfg.sha;
+  const sameS = local.fpS === remote.fpS;
+  const localS = local.fpS !== cfg.baseS; // cambié carretes aquí
+  const remoteS = remote.sha !== cfg.sha && remote.fpS !== cfg.baseS; // cambiaron en otro lado
+  const localP = local.fpP !== cfg.baseP;
+  const remoteP = remote.sha !== cfg.sha && remote.fpP !== cfg.baseP;
+  let takeS;
+  if (sameS) takeS = false;else if (firstTime) {
+    if (local.count > 0 && remote.spools.length > 0) return {
+      action: "conflict"
+    };
+    takeS = remote.spools.length > 0;
+  } else if (localS && remoteS) return {
+    action: "conflict"
+  };else takeS = remoteS;
+  // Quedar en cero aquí con carretes en la nube es sospechoso: mejor preguntar que borrar.
+  if (!sameS && !takeS && local.count === 0 && remote.spools.length > 0) return {
+    action: "conflict"
+  };
+  const takeP = local.fpP !== remote.fpP && remoteP && (firstTime || !localP);
+  if (takeS || takeP) return {
+    action: "pull",
+    takeS,
+    takeP
+  };
+  return {
+    action: sameS && local.fpP === remote.fpP ? "adopt" : "push"
+  };
+}
+
+// Mantiene la nube al día. `busy` pausa todo mientras hay un formulario abierto, para no
+// cambiar los datos por debajo de lo que se está editando.
+function useCloudSync({
+  spools,
+  settings,
+  calc,
+  setSpools,
+  setSettings,
+  setCalc,
+  busy,
+  blocked
+}) {
+  const [cfg, setCfg, cfgFailed] = useLocal(SYNC_KEY, SYNC_DEFAULTS);
+  const [status, setStatus] = useState({
+    state: "idle",
+    message: ""
+  }); // idle | syncing | offline | error | conflict
+  const [conflict, setConflict] = useState(null);
+  const fpS = useMemo(() => fingerprint(spools), [spools]);
+  const fpP = useMemo(() => fingerprint(syncPrefs(settings, calc)), [settings, calc]);
+  const connected = !!(cfg.token && cfg.repo);
+  const dirty = connected && (fpS !== cfg.baseS || fpP !== cfg.baseP);
+
+  // Los procesos asíncronos leen siempre lo último desde aquí.
+  const live = useRef(null);
+  live.current = {
+    spools,
+    settings,
+    calc,
+    fpS,
+    fpP,
+    busy,
+    blocked
+  };
+  const cfgRef = useRef(cfg);
+  const running = useRef(false);
+  const again = useRef(false);
+  const session = useRef(0); // cambia al conectar o desconectar: invalida lo que venía en curso
+  const patchCfg = p => {
+    cfgRef.current = {
+      ...cfgRef.current,
+      ...p
+    };
+    setCfg(cfgRef.current);
+  };
+  const pull = (remote, takeS, takeP) => {
+    const cur = live.current;
+    const next = {
+      sha: remote.sha,
+      pendS: null,
+      pendP: null,
+      lastSync: new Date().toISOString(),
+      baseS: remote.fpS,
+      baseP: remote.fpP
+    };
+    if (takeS) {
+      // Si no cabe en este navegador, se aborta antes de darlo por sincronizado.
+      try {
+        localStorage.setItem(SPOOLS_KEY, JSON.stringify(remote.spools));
+      } catch (e) {
+        throw syncError("No hay espacio en el navegador para guardar lo de la nube.", "http");
+      }
+      setSpools(remote.spools);
+      next.baseS = fingerprint(remote.spools);
+    }
+    if (takeP) {
+      const s = sanitizeSettings({
+        ...cur.settings,
+        ...remote.settings,
+        theme: cur.settings.theme
+      });
+      const c = {
+        ...CALC_DEFAULTS,
+        ...cur.calc,
+        ...remote.calc
+      };
+      setSettings(s);
+      setCalc(c);
+      next.baseP = fingerprint(syncPrefs(s, c));
+    }
+    patchCfg(next);
+  };
+  const push = async sha => {
+    const snap = live.current;
+    const now = new Date().toISOString();
+    const payload = {
+      app: "filamentos",
+      version: 2,
+      exportedAt: now,
+      data: {
+        spools: snap.spools,
+        settings: snap.settings,
+        calc: snap.calc
+      }
+    };
+    const mine = session.current;
+    await ghCheckRepo(cfgRef.current);
+    if (mine !== session.current) return true;
+    patchCfg({
+      pendS: snap.fpS,
+      pendP: snap.fpP
+    });
+    const {
+      status: code,
+      body
+    } = await ghRequest(cfgRef.current, `/repos/${cfgRef.current.repo}/contents/${SYNC_FILE}`, {
+      method: "PUT",
+      allow: [409, 422],
+      body: {
+        message: `Respaldo: ${snap.spools.length} carrete(s)`,
+        content: toBase64(JSON.stringify(payload, null, 1)),
+        ...(sha ? {
+          sha
+        } : {})
+      }
+    });
+    if (mine !== session.current) return true;
+    if (code === 409 || code === 422) return false; // otro dispositivo subió justo antes
+    patchCfg({
+      sha: body.content.sha,
+      baseS: snap.fpS,
+      baseP: snap.fpP,
+      pendS: null,
+      pendP: null,
+      lastSync: now
+    });
+    return true;
+  };
+  const attempt = async () => {
+    const mine = session.current;
+    const remote = await ghRead(cfgRef.current);
+    if (mine !== session.current) return true;
+    if (live.current.busy) {
+      again.current = true;
+      return true;
+    }
+    // ¿La nube tiene justo lo que subimos sin alcanzar a recibir la respuesta? Entonces es nuestro.
+    const c = cfgRef.current;
+    if (remote && remote.sha !== c.sha && c.pendS && remote.fpS === c.pendS && remote.fpP === c.pendP) {
+      patchCfg({
+        sha: remote.sha,
+        baseS: c.pendS,
+        baseP: c.pendP,
+        pendS: null,
+        pendP: null
+      });
+    }
+    const cur = live.current;
+    const plan = planSync(cfgRef.current, {
+      fpS: cur.fpS,
+      fpP: cur.fpP,
+      count: cur.spools.length
+    }, remote);
+    if (plan.action === "conflict") {
+      setConflict(remote);
+      setStatus({
+        state: "conflict",
+        message: ""
+      });
+      return "conflict";
+    }
+    if (plan.action === "pull") {
+      pull(remote, plan.takeS, plan.takeP);
+      return true;
+    }
+    if (plan.action === "adopt") {
+      patchCfg({
+        sha: remote.sha,
+        baseS: cur.fpS,
+        baseP: cur.fpP,
+        pendS: null,
+        pendP: null,
+        lastSync: new Date().toISOString()
+      });
+      return true;
+    }
+    return push(remote ? remote.sha : null);
+  };
+
+  // Ejecuta una tarea a la vez y traduce el resultado a un estado visible.
+  const exclusive = async task => {
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    running.current = true;
+    const mine = session.current;
+    setStatus({
+      state: "syncing",
+      message: ""
+    });
+    try {
+      const result = await task();
+      if (mine === session.current && result !== "conflict") setStatus({
+        state: "idle",
+        message: ""
+      });
+    } catch (e) {
+      if (mine === session.current) setStatus({
+        state: e.code === "offline" ? "offline" : "error",
+        message: e.message || "Error al sincronizar."
+      });
+    } finally {
+      running.current = false;
+      if (again.current && !live.current.busy) {
+        again.current = false;
+        setTimeout(() => syncRef.current(), 0);
+      }
+    }
+  };
+  const sync = () => {
+    if (!cfgRef.current.token || live.current.blocked) return Promise.resolve();
+    if (live.current.busy) {
+      again.current = true;
+      return Promise.resolve();
+    } // se retoma al cerrar el formulario
+    return exclusive(async () => {
+      for (let i = 0; i < 3; i++) {
+        const r = await attempt();
+        if (r) return r;
+      }
+      throw syncError("Otro dispositivo está subiendo cambios. Intenta de nuevo.", "http");
+    });
+  };
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
+  const stateRef = useRef(status.state);
+  stateRef.current = status.state;
+  // Lo automático no insiste mientras haya un conflicto por resolver.
+  const autoSync = () => {
+    if (stateRef.current !== "conflict") syncRef.current();
+  };
+
+  // Al abrir, al volver a la app y al recuperar la conexión.
+  useEffect(() => {
+    const t = setTimeout(autoSync, 300);
+    const onVisible = () => autoSync(); // al ocultarse también: intenta subir lo pendiente
+    window.addEventListener("online", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("online", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  // Unos segundos después del último cambio, y al cerrar un formulario.
+  useEffect(() => {
+    if (!dirty || busy) return;
+    const t = setTimeout(autoSync, SYNC_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [dirty, fpS, fpP, busy]);
+  useEffect(() => {
+    if (busy || !again.current) return;
+    again.current = false;
+    autoSync();
+  }, [busy]);
+  useEffect(() => {
+    if (status.state !== "offline") return;
+    const t = setTimeout(autoSync, SYNC_RETRY_MS);
+    return () => clearTimeout(t);
+  }, [status]);
+  const connect = async (repo, token) => {
+    const next = {
+      ...SYNC_DEFAULTS,
+      repo,
+      token
+    };
+    await ghCheckRepo(next);
+    session.current += 1;
+    patchCfg(next);
+    setConflict(null);
+    setStatus({
+      state: "idle",
+      message: ""
+    });
+    syncRef.current();
+  };
+  const disconnect = () => {
+    session.current += 1;
+    patchCfg(SYNC_DEFAULTS);
+    setConflict(null);
+    setStatus({
+      state: "idle",
+      message: ""
+    });
+  };
+  const resolve = keep => {
+    const remote = conflict;
+    if (!remote) return;
+    setConflict(null);
+    exclusive(async () => {
+      if (keep === "cloud") {
+        pull(remote, true, true);
+        return true;
+      }
+      // Si la nube cambió mientras se decidía, la subida se rechaza y se vuelve a comparar.
+      return (await push(remote.sha)) || attempt();
+    });
+  };
+  return {
+    cfg,
+    connected,
+    dirty,
+    status,
+    conflict,
+    cfgFailed,
+    sync,
+    connect,
+    disconnect,
+    resolve
+  };
+}
+
+// Texto y tono del estado, para el icono de la barra y la ventana.
+function syncLabel(cloud) {
+  const {
+    state,
+    message
+  } = cloud.status;
+  if (state === "syncing") return {
+    text: "Sincronizando…",
+    tone: ""
+  };
+  if (state === "conflict") return {
+    text: "Hay dos versiones distintas: elige cuál conservar",
+    tone: "is-bad"
+  };
+  if (state === "error") return {
+    text: message,
+    tone: "is-bad"
+  };
+  if (state === "offline") return {
+    text: "Sin conexión: se sincronizará después",
+    tone: "is-pending"
+  };
+  if (cloud.dirty) return {
+    text: "Cambios por subir",
+    tone: "is-pending"
+  };
+  return {
+    text: "Todo al día",
+    tone: "is-ok"
+  };
+}
+function fmtDateTime(iso) {
+  const d = new Date(iso || "");
+  return isNaN(d) ? "—" : d.toLocaleString("es-CL", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+function SyncModal({
+  cloud,
+  onClose
+}) {
+  const [repo, setRepo] = useState("");
+  const [token, setToken] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const cleanRepo = parseRepo(repo);
+  const valid = cleanRepo && token.trim() && !checking;
+  const submit = async e => {
+    e.preventDefault();
+    if (!valid) return;
+    setChecking(true);
+    setError("");
+    try {
+      await cloud.connect(cleanRepo, token.trim());
+      setToken("");
+    } catch (err) {
+      setError(err.message);
+    }
+    setChecking(false);
+  };
+  if (cloud.connected) {
+    const label = syncLabel(cloud);
+    return /*#__PURE__*/React.createElement(Modal, {
+      title: "Respaldo en la nube",
+      onClose: onClose,
+      footer: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+        className: "btn btn-ghost",
+        onClick: cloud.disconnect
+      }, "Desconectar"), /*#__PURE__*/React.createElement("button", {
+        className: "btn btn-primary",
+        onClick: cloud.sync,
+        disabled: cloud.status.state === "syncing"
+      }, /*#__PURE__*/React.createElement(Icon.Cloud, null), " Sincronizar ahora"))
+    }, /*#__PURE__*/React.createElement("p", {
+      className: label.tone === "is-bad" ? "warn" : "tip",
+      role: "status"
+    }, /*#__PURE__*/React.createElement(Icon.Cloud, null), " ", label.text), /*#__PURE__*/React.createElement("div", {
+      className: "sync-info"
+    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+      className: "muted"
+    }, "Repositorio"), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mono"
+    }, cloud.cfg.repo)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+      className: "muted"
+    }, "\xDAltima sincronizaci\xF3n"), " ", /*#__PURE__*/React.createElement("span", null, fmtDateTime(cloud.cfg.lastSync)))), /*#__PURE__*/React.createElement("p", {
+      className: "muted small"
+    }, "Cada subida queda guardada en el ", /*#__PURE__*/React.createElement("a", {
+      href: `https://github.com/${cloud.cfg.repo}/commits`,
+      target: "_blank",
+      rel: "noopener noreferrer"
+    }, "historial"), ". Para volver atr\xE1s, descarga ah\xED una versi\xF3n anterior de ", /*#__PURE__*/React.createElement("span", {
+      className: "mono"
+    }, SYNC_FILE), " y usa \xABImportar / migrar\xBB."), /*#__PURE__*/React.createElement("p", {
+      className: "muted small"
+    }, "Desconectar borra el token de este dispositivo; tus datos quedan aqu\xED y en la nube."));
+  }
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Respaldo en la nube",
+    onClose: onClose,
+    footer: /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn btn-ghost",
+      onClick: onClose
+    }, "Cancelar"), /*#__PURE__*/React.createElement("button", {
+      type: "submit",
+      form: "sync-form",
+      className: "btn btn-primary",
+      disabled: !valid
+    }, checking ? "Conectando…" : "Conectar"))
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "muted small"
+  }, "Guarda tus carretes en un repositorio privado de GitHub y los comparte entre tus dispositivos."), /*#__PURE__*/React.createElement("ol", {
+    className: "sync-steps"
+  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("a", {
+    href: "https://github.com/new?name=filamentos-datos&visibility=private",
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "Crea un repositorio"), " y m\xE1rcalo como ", /*#__PURE__*/React.createElement("b", null, "Private"), "."), /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("a", {
+    href: "https://github.com/settings/personal-access-tokens/new?name=Filamentos&contents=write",
+    target: "_blank",
+    rel: "noopener noreferrer"
+  }, "Crea un token"), " con \xABOnly select repositories\xBB y elige solo ese. En permisos, ", /*#__PURE__*/React.createElement("b", null, "Contents: Read and write"), "."), /*#__PURE__*/React.createElement("li", null, "Pega ambos aqu\xED. Repite este paso en cada dispositivo.")), /*#__PURE__*/React.createElement("form", {
+    id: "sync-form",
+    onSubmit: submit
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Repositorio"
+  }, /*#__PURE__*/React.createElement("input", {
+    value: repo,
+    onChange: e => setRepo(e.target.value),
+    className: "mono",
+    placeholder: "usuario/filamentos-datos",
+    autoCapitalize: "none",
+    autoCorrect: "off",
+    spellCheck: false
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Token",
+    hint: "Queda guardado solo en este navegador. No lo pongas en un equipo compartido."
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "password",
+    value: token,
+    onChange: e => setToken(e.target.value),
+    className: "mono",
+    placeholder: "github_pat_\u2026",
+    autoComplete: "off"
+  })), error && /*#__PURE__*/React.createElement("p", {
+    className: "warn",
+    role: "alert"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " ", error)));
+}
+function ConflictModal({
+  cloud,
+  spools,
+  onExport,
+  onClose
+}) {
+  const remote = cloud.conflict;
+  const side = list => ({
+    count: list.length,
+    grams: list.filter(s => !s.archived).reduce((t, s) => t + spoolRemaining(s), 0),
+    entries: list.reduce((t, s) => t + (s.entries || []).length, 0)
+  });
+  const row = (title, x, extra) => /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, title), " ", /*#__PURE__*/React.createElement("span", {
+    className: "muted small"
+  }, x.count, " carrete(s) \xB7 ", formatKg(x.grams), " \xB7 ", x.entries, " registro(s)", extra));
+  return /*#__PURE__*/React.createElement(Modal, {
+    title: "Hay dos versiones de tus datos",
+    onClose: onClose
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "muted small"
+  }, "Los carretes de este dispositivo y los de la nube no coinciden. Elige cu\xE1l conservar: la otra versi\xF3n se reemplaza."), /*#__PURE__*/React.createElement("div", {
+    className: "sync-info"
+  }, row("Este dispositivo", side(spools), ""), row("La nube", side(remote.spools), ` · ${fmtDateTime(remote.savedAt)}`)), /*#__PURE__*/React.createElement("div", {
+    className: "sync-choices"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => {
+      cloud.resolve("local");
+      onClose();
+    }
+  }, "Conservar este dispositivo"), /*#__PURE__*/React.createElement("button", {
+    className: "btn",
+    onClick: () => {
+      cloud.resolve("cloud");
+      onClose();
+    }
+  }, "Usar la nube"), /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-ghost",
+    onClick: onExport
+  }, /*#__PURE__*/React.createElement(Icon.Download, null), " Exportar primero este dispositivo")), /*#__PURE__*/React.createElement("p", {
+    className: "muted small"
+  }, "La versi\xF3n de la nube siempre queda en el historial de GitHub. La de este dispositivo no, a menos que la exportes."));
+}
+
+/* ============================================================
    Migración desde backup v1
    ============================================================ */
 function migrateV1(d) {
@@ -2230,12 +2930,37 @@ function App() {
   const [spools, setSpools, spoolsFailed] = useLocal(SPOOLS_KEY, []);
   const [settings, setSettings, settingsFailed] = useLocal(SETTINGS_KEY, SETTINGS_DEFAULTS);
   const [calc, setCalc, calcFailed] = useLocal(CALC_KEY, CALC_DEFAULTS);
-  const saveFailed = spoolsFailed || settingsFailed || calcFailed;
+  const dataFailed = spoolsFailed || settingsFailed || calcFailed;
   const [view, setView] = useState("carretes");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState(null); // {type, ...}
   const [menuOpen, setMenuOpen] = useState(false);
   const fileRef = useRef(null);
+  const cloud = useCloudSync({
+    spools,
+    settings,
+    calc,
+    setSpools,
+    setSettings,
+    setCalc,
+    busy: !!modal && ["spool", "log", "weigh", "assign"].includes(modal.type),
+    blocked: dataFailed // si este navegador no logra guardar, no se toca la nube
+  });
+  const saveFailed = dataFailed || cloud.cfgFailed;
+  const cloudLabel = syncLabel(cloud);
+
+  // Un conflicto se pregunta apenas aparece; si se cierra, queda avisado en la barra.
+  useEffect(() => {
+    if (cloud.conflict) setModal({
+      type: "conflict"
+    });
+  }, [cloud.conflict]);
+  const openCloud = () => {
+    setMenuOpen(false);
+    setModal({
+      type: cloud.conflict ? "conflict" : "sync"
+    });
+  };
   useEffect(() => {
     const theme = settings.theme === "light" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", theme);
@@ -2450,7 +3175,12 @@ function App() {
       type: "palette"
     }),
     title: "Mis colores"
-  }, /*#__PURE__*/React.createElement(Icon.Palette, null)), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(Icon.Palette, null)), cloud.connected && /*#__PURE__*/React.createElement("button", {
+    className: "icon-btn sync-btn " + cloudLabel.tone,
+    onClick: openCloud,
+    title: `Nube: ${cloudLabel.text}`,
+    "aria-label": `Nube: ${cloudLabel.text}`
+  }, /*#__PURE__*/React.createElement(Icon.Cloud, null)), /*#__PURE__*/React.createElement("button", {
     className: "icon-btn",
     onClick: toggleTheme,
     title: "Tema"
@@ -2466,6 +3196,9 @@ function App() {
   }), /*#__PURE__*/React.createElement("div", {
     className: "menu"
   }, /*#__PURE__*/React.createElement("button", {
+    className: "menu-item",
+    onClick: openCloud
+  }, /*#__PURE__*/React.createElement(Icon.Cloud, null), " Respaldo en la nube"), /*#__PURE__*/React.createElement("button", {
     className: "menu-item",
     onClick: exportData
   }, /*#__PURE__*/React.createElement(Icon.Download, null), " Exportar backup"), /*#__PURE__*/React.createElement("button", {
@@ -2546,6 +3279,14 @@ function App() {
     slot: modal.slot,
     spools: spools,
     onPick: assign,
+    onClose: () => setModal(null)
+  }), modal?.type === "sync" && /*#__PURE__*/React.createElement(SyncModal, {
+    cloud: cloud,
+    onClose: () => setModal(null)
+  }), modal?.type === "conflict" && cloud.conflict && /*#__PURE__*/React.createElement(ConflictModal, {
+    cloud: cloud,
+    spools: spools,
+    onExport: exportData,
     onClose: () => setModal(null)
   }), modal?.type === "palette" && /*#__PURE__*/React.createElement(PaletteModal, {
     spools: spools,

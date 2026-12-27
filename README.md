@@ -1,7 +1,7 @@
 # Filamentos
 
 App web para llevar el stock de filamento de impresión 3D (enfocada en Bambu Lab), en español de Chile.
-Sin backend ni cuentas: todo vive en el `localStorage` de tu navegador.
+Sin backend ni cuentas: todo vive en el `localStorage` de tu navegador, con respaldo opcional en un repositorio privado tuyo.
 
 ## Qué hace
 
@@ -19,6 +19,8 @@ Sin backend ni cuentas: todo vive en el `localStorage` de tu navegador.
 - **Calculadora**: costo y precio de venta de una impresión (filamento, energía, desgaste, mano de obra,
   margen por fallos), con recargo o margen e IVA opcional.
 - **Buscar, filtrar, ordenar y archivar** carretes; los sellados se marcan aparte.
+- **Respaldo en la nube** (opcional): sincroniza PC y celular con un repositorio privado de GitHub. Se configura en
+  el menú → «Respaldo en la nube», con un token limitado a ese repositorio que queda solo en cada navegador.
 - **Backup**: exporta e importa un JSON con todo. También migra backups de la v1.
 
 El catálogo Bambu Lab viene incluido como *referencia* para llenar rápido un carrete nuevo
@@ -27,7 +29,8 @@ El catálogo Bambu Lab viene incluido como *referencia* para llenar rápido un c
 ## Uso
 
 Abre `index.html` en el navegador o visita la versión publicada en GitHub Pages.
-Funciona sin conexión: React va vendorizado en `vendor/` y no hay llamadas a ningún servidor.
+Funciona sin conexión: React va vendorizado en `vendor/` y no hay llamadas a ningún servidor,
+salvo a GitHub si activas el respaldo en la nube.
 
 ## Desarrollo
 
