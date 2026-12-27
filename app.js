@@ -94,12 +94,17 @@ const MATERIAL_TINT = {
   "PETG-HF": "#2f79c0",
   "PETG-CF": "#245e97",
   ABS: "#e0803a",
+  "ABS-GF": "#b8622a",
   "ASA": "#c9662a",
   "ASA-CF": "#a8531f",
   TPU: "#b45fd4",
   PA: "#d4933a",
   "PA-CF": "#a86f1f",
   "PAHT-CF": "#8a5a15",
+  "PA6-CF": "#9a6518",
+  "PA6-GF": "#c08430",
+  "PPA-CF": "#a3483f",
+  "PPS-CF": "#7d4a6b",
   PC: "#6a6f9a",
   "PET-CF": "#556",
   Support: "#8a8f98"
@@ -288,6 +293,14 @@ function cleanHex(v, fallback) {
   const s = typeof v === "string" ? v.trim() : "";
   return HEX_RE.test(s) ? s : fallback;
 }
+// Hex escrito a mano: acepta "3fa66a", "#3FA66A" y la forma corta "#fff".
+// Devuelve "#rrggbb", "" si está vacío, o null si no es un color.
+function parseHex(v) {
+  let s = String(v || "").trim().replace(/^#/, "");
+  if (!s) return "";
+  if (/^[0-9a-f]{3}$/i.test(s)) s = s.replace(/./g, "$&$&");
+  return HEX_RE.test("#" + s) ? "#" + s : null;
+}
 function cleanStr(v, fallback = "") {
   return typeof v === "string" ? v.trim() : v == null ? fallback : String(v);
 }
@@ -368,12 +381,17 @@ function useLocal(key, initial) {
     } catch (e) {}
     return initial;
   });
+  // true si el último guardado falló (almacenamiento lleno o bloqueado): App lo avisa.
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(val));
-    } catch (e) {}
+      setFailed(false);
+    } catch (e) {
+      setFailed(true);
+    }
   }, [key, val]);
-  return [val, setVal];
+  return [val, setVal, failed];
 }
 function sanitizeSettings(s) {
   const src = s && typeof s === "object" ? s : {};
@@ -724,7 +742,8 @@ function SpoolForm({
     code: spool?.code || "",
     brand: spool?.brand || "Bambu Lab",
     initialG: spool ? String(spool.initialG) : "1000",
-    pricePerKg: spool?.pricePerKg != null ? String(spool.pricePerKg) : "16990",
+    // Al editar, un carrete sin precio se queda sin precio; el valor por defecto es sólo para los nuevos.
+    pricePerKg: spool ? spool.pricePerKg != null ? String(spool.pricePerKg) : "" : "16990",
     sealed: spool ? !!spool.sealed : true
   }));
   const set = (k, v) => setForm(f => ({
@@ -756,15 +775,18 @@ function SpoolForm({
     setShowList(false);
   };
   const initG = parseNum(form.initialG);
-  const valid = form.colorName.trim() && isFinite(initG) && initG > 0;
+  const hex = parseHex(form.hex);
+  const hex2 = parseHex(form.hex2);
+  const badHex = hex === null || hex2 === null;
+  const valid = form.colorName.trim() && isFinite(initG) && initG > 0 && !badHex;
   const submit = e => {
     e.preventDefault();
     if (!valid) return;
     const price = parseNum(form.pricePerKg);
     const base = {
       colorName: form.colorName.trim(),
-      hex: form.hex || "#888888",
-      hex2: form.hex2.trim() || null,
+      hex: hex || "#888888",
+      hex2: hex2 || null,
       material: form.material.trim() || "PLA",
       line: form.line.trim(),
       code: form.code.trim() || null,
@@ -868,12 +890,13 @@ function SpoolForm({
     className: "color-row"
   }, /*#__PURE__*/React.createElement("input", {
     type: "color",
-    value: /^#[0-9a-f]{6}$/i.test(form.hex) ? form.hex : "#888888",
+    value: hex || "#888888",
     onChange: e => set("hex", e.target.value)
   }), /*#__PURE__*/React.createElement("input", {
     value: form.hex,
     onChange: e => set("hex", e.target.value),
-    className: "mono"
+    className: "mono",
+    "aria-invalid": hex === null
   }))), /*#__PURE__*/React.createElement(Field, {
     label: "2\xBA color",
     hint: "solo dual/m\xE1rmol"
@@ -881,13 +904,14 @@ function SpoolForm({
     className: "color-row"
   }, /*#__PURE__*/React.createElement("input", {
     type: "color",
-    value: /^#[0-9a-f]{6}$/i.test(form.hex2) ? form.hex2 : "#888888",
+    value: hex2 || "#888888",
     onChange: e => set("hex2", e.target.value)
   }), /*#__PURE__*/React.createElement("input", {
     value: form.hex2,
     onChange: e => set("hex2", e.target.value),
     className: "mono",
-    placeholder: "\u2014"
+    placeholder: "\u2014",
+    "aria-invalid": hex2 === null
   }))), /*#__PURE__*/React.createElement(Field, {
     label: "Peso inicial (g)",
     hint: "carrete Bambu = 1000 g"
@@ -904,7 +928,9 @@ function SpoolForm({
     onChange: e => set("pricePerKg", e.target.value),
     inputMode: "numeric",
     className: "mono"
-  }))), /*#__PURE__*/React.createElement("label", {
+  }))), badHex && /*#__PURE__*/React.createElement("p", {
+    className: "warn"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " ", hex === null ? "El color" : "El 2º color", " no es un hex v\xE1lido. Usa 6 d\xEDgitos, por ejemplo #3fa66a."), /*#__PURE__*/React.createElement("label", {
     className: "check"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
@@ -1023,6 +1049,9 @@ function WeighModal({
 }) {
   const estimated = spoolRemaining(spool);
   const initial = Number(spool.initialG) || FULL_SPOOL_G;
+  // Gramos registrados de más (usos por sobre el peso inicial). `estimated` los esconde al
+  // recortar en 0, pero el ajuste tiene que devolverlos para que el restante calce con lo medido.
+  const excess = roundG(Math.max(0, spoolUsed(spool) - (Number(spool.initialG) || 0)));
   const [grams, setGrams] = useState("");
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState("");
@@ -1051,7 +1080,7 @@ function WeighModal({
   const underTare = hasReading && net < 0;
   const valid = hasReading && !underTare;
   const measured = valid ? net : null;
-  const delta = valid ? roundG(estimated - measured) : null; // gramos a descontar (puede ser negativo)
+  const delta = valid ? roundG(estimated - excess - measured) : null; // gramos a descontar (puede ser negativo)
   const over = valid && measured > initial;
   const cost = valid ? gramsCost(spool, delta) : null;
   const submit = e => {
@@ -1168,7 +1197,9 @@ function WeighModal({
     className: "mono"
   }, delta === 0 ? "sin cambios" : `${delta > 0 ? "−" : "+"}${formatG(Math.abs(delta))}`), cost != null && delta !== 0 && /*#__PURE__*/React.createElement("span", {
     className: "muted small"
-  }, " (", formatCLPSigned(-cost), " en valor)"))), over && /*#__PURE__*/React.createElement("p", {
+  }, " (", formatCLPSigned(-cost), " en valor)")), excess > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "muted small"
+  }, "Incluye ", formatG(excess), " que estaban registrados de m\xE1s.")), over && /*#__PURE__*/React.createElement("p", {
     className: "warn"
   }, /*#__PURE__*/React.createElement(Icon.Alert, null), " Mediste m\xE1s que el peso inicial del carrete (", formatG(initial), "). Si el carrete tra\xEDa m\xE1s filamento, corrige el peso inicial en \xABEditar\xBB.")));
 }
@@ -1441,7 +1472,13 @@ function CarretesView({
     onClick: toggleArchived
   }, /*#__PURE__*/React.createElement(Icon.Archive, null), " ", showArchived ? "Ver activos" : "Archivados")), visible.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "empty"
-  }, /*#__PURE__*/React.createElement(Icon.Spool, null), /*#__PURE__*/React.createElement("p", null, showArchived ? "No hay carretes archivados." : "Sin carretes todavía."), !showArchived && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(Icon.Spool, null), /*#__PURE__*/React.createElement("p", null, source.length > 0 ? "Ningún carrete coincide con la búsqueda o el filtro." : showArchived ? "No hay carretes archivados." : "Sin carretes todavía."), source.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "btn btn-ghost",
+    onClick: () => {
+      setQuery("");
+      setMaterial("");
+    }
+  }, /*#__PURE__*/React.createElement(Icon.X, null), " Limpiar filtros"), source.length === 0 && !showArchived && /*#__PURE__*/React.createElement("button", {
     className: "btn btn-primary",
     onClick: actions.newSpool
   }, /*#__PURE__*/React.createElement(Icon.Plus, null), " Agregar carrete")) : /*#__PURE__*/React.createElement("div", {
@@ -2190,9 +2227,10 @@ function PaletteModal({
   }))));
 }
 function App() {
-  const [spools, setSpools] = useLocal(SPOOLS_KEY, []);
-  const [settings, setSettings] = useLocal(SETTINGS_KEY, SETTINGS_DEFAULTS);
-  const [calc, setCalc] = useLocal(CALC_KEY, CALC_DEFAULTS);
+  const [spools, setSpools, spoolsFailed] = useLocal(SPOOLS_KEY, []);
+  const [settings, setSettings, settingsFailed] = useLocal(SETTINGS_KEY, SETTINGS_DEFAULTS);
+  const [calc, setCalc, calcFailed] = useLocal(CALC_KEY, CALC_DEFAULTS);
+  const saveFailed = spoolsFailed || settingsFailed || calcFailed;
   const [view, setView] = useState("carretes");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState(null); // {type, ...}
@@ -2240,10 +2278,17 @@ function App() {
     sealed: isWeigh(entry) ? s.sealed : false,
     entries: [...(s.entries || []), entry]
   } : s));
-  const removeEntry = (id, entryId) => setSpools(list => list.map(s => s.id === id ? {
-    ...s,
-    entries: (s.entries || []).filter(e => e.id !== entryId)
-  } : s));
+  const removeEntry = (id, entryId) => {
+    const sp = spools.find(s => s.id === id);
+    const entry = sp && (sp.entries || []).find(e => e.id === entryId);
+    if (!entry) return;
+    const what = isWeigh(entry) ? "el pesaje" : `la impresión de ${formatG(entry.grams)}`;
+    if (!window.confirm(`¿Quitar ${what} del ${fmtDate(entry.date)} de "${sp.colorName}"? Esto no se puede deshacer.`)) return;
+    setSpools(list => list.map(s => s.id === id ? {
+      ...s,
+      entries: (s.entries || []).filter(e => e.id !== entryId)
+    } : s));
+  };
   const toggleSeal = id => setSpools(list => list.map(s => s.id === id ? {
     ...s,
     sealed: !s.sealed
@@ -2441,7 +2486,10 @@ function App() {
     }
   }))), /*#__PURE__*/React.createElement("main", {
     className: "content"
-  }, view === "carretes" && /*#__PURE__*/React.createElement(CarretesView, {
+  }, saveFailed && /*#__PURE__*/React.createElement("p", {
+    className: "warn",
+    role: "alert"
+  }, /*#__PURE__*/React.createElement(Icon.Alert, null), " El navegador no pudo guardar los \xFAltimos cambios: se perder\xE1n al cerrar la p\xE1gina. Exporta un backup desde el men\xFA."), view === "carretes" && /*#__PURE__*/React.createElement(CarretesView, {
     spools: spools,
     actions: actions,
     query: search,

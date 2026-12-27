@@ -65,8 +65,9 @@ const CALC_DEFAULTS = {
 const MATERIAL_TINT = {
   PLA: "#3fa66a", "PLA-CF": "#2f7d52",
   PETG: "#3a8cd4", "PETG-HF": "#2f79c0", "PETG-CF": "#245e97",
-  ABS: "#e0803a", "ASA": "#c9662a", "ASA-CF": "#a8531f",
+  ABS: "#e0803a", "ABS-GF": "#b8622a", "ASA": "#c9662a", "ASA-CF": "#a8531f",
   TPU: "#b45fd4", PA: "#d4933a", "PA-CF": "#a86f1f", "PAHT-CF": "#8a5a15",
+  "PA6-CF": "#9a6518", "PA6-GF": "#c08430", "PPA-CF": "#a3483f", "PPS-CF": "#7d4a6b",
   PC: "#6a6f9a", "PET-CF": "#556",
   Support: "#8a8f98",
 };
@@ -243,6 +244,14 @@ function cleanHex(v, fallback) {
   const s = typeof v === "string" ? v.trim() : "";
   return HEX_RE.test(s) ? s : fallback;
 }
+// Hex escrito a mano: acepta "3fa66a", "#3FA66A" y la forma corta "#fff".
+// Devuelve "#rrggbb", "" si está vacío, o null si no es un color.
+function parseHex(v) {
+  let s = String(v || "").trim().replace(/^#/, "");
+  if (!s) return "";
+  if (/^[0-9a-f]{3}$/i.test(s)) s = s.replace(/./g, "$&$&");
+  return HEX_RE.test("#" + s) ? "#" + s : null;
+}
 function cleanStr(v, fallback = "") {
   return typeof v === "string" ? v.trim() : (v == null ? fallback : String(v));
 }
@@ -324,10 +333,12 @@ function useLocal(key, initial) {
     } catch (e) {}
     return initial;
   });
+  // true si el último guardado falló (almacenamiento lleno o bloqueado): App lo avisa.
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    try { localStorage.setItem(key, JSON.stringify(val)); setFailed(false); } catch (e) { setFailed(true); }
   }, [key, val]);
-  return [val, setVal];
+  return [val, setVal, failed];
 }
 
 function sanitizeSettings(s) {
@@ -496,7 +507,8 @@ function SpoolForm({ spool, onSave, onClose }) {
     code: spool?.code || "",
     brand: spool?.brand || "Bambu Lab",
     initialG: spool ? String(spool.initialG) : "1000",
-    pricePerKg: spool?.pricePerKg != null ? String(spool.pricePerKg) : "16990",
+    // Al editar, un carrete sin precio se queda sin precio; el valor por defecto es sólo para los nuevos.
+    pricePerKg: spool ? (spool.pricePerKg != null ? String(spool.pricePerKg) : "") : "16990",
     sealed: spool ? !!spool.sealed : true,
   }));
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -528,7 +540,10 @@ function SpoolForm({ spool, onSave, onClose }) {
   };
 
   const initG = parseNum(form.initialG);
-  const valid = form.colorName.trim() && isFinite(initG) && initG > 0;
+  const hex = parseHex(form.hex);
+  const hex2 = parseHex(form.hex2);
+  const badHex = hex === null || hex2 === null;
+  const valid = form.colorName.trim() && isFinite(initG) && initG > 0 && !badHex;
 
   const submit = (e) => {
     e.preventDefault();
@@ -536,8 +551,8 @@ function SpoolForm({ spool, onSave, onClose }) {
     const price = parseNum(form.pricePerKg);
     const base = {
       colorName: form.colorName.trim(),
-      hex: form.hex || "#888888",
-      hex2: form.hex2.trim() || null,
+      hex: hex || "#888888",
+      hex2: hex2 || null,
       material: form.material.trim() || "PLA",
       line: form.line.trim(),
       code: form.code.trim() || null,
@@ -606,14 +621,14 @@ function SpoolForm({ spool, onSave, onClose }) {
           </Field>
           <Field label="Color (hex)">
             <div className="color-row">
-              <input type="color" value={/^#[0-9a-f]{6}$/i.test(form.hex) ? form.hex : "#888888"} onChange={(e) => set("hex", e.target.value)} />
-              <input value={form.hex} onChange={(e) => set("hex", e.target.value)} className="mono" />
+              <input type="color" value={hex || "#888888"} onChange={(e) => set("hex", e.target.value)} />
+              <input value={form.hex} onChange={(e) => set("hex", e.target.value)} className="mono" aria-invalid={hex === null} />
             </div>
           </Field>
           <Field label="2º color" hint="solo dual/mármol">
             <div className="color-row">
-              <input type="color" value={/^#[0-9a-f]{6}$/i.test(form.hex2) ? form.hex2 : "#888888"} onChange={(e) => set("hex2", e.target.value)} />
-              <input value={form.hex2} onChange={(e) => set("hex2", e.target.value)} className="mono" placeholder="—" />
+              <input type="color" value={hex2 || "#888888"} onChange={(e) => set("hex2", e.target.value)} />
+              <input value={form.hex2} onChange={(e) => set("hex2", e.target.value)} className="mono" placeholder="—" aria-invalid={hex2 === null} />
             </div>
           </Field>
           <Field label="Peso inicial (g)" hint="carrete Bambu = 1000 g">
@@ -624,6 +639,9 @@ function SpoolForm({ spool, onSave, onClose }) {
           </Field>
         </div>
 
+        {badHex && (
+          <p className="warn"><Icon.Alert /> {hex === null ? "El color" : "El 2º color"} no es un hex válido. Usa 6 dígitos, por ejemplo #3fa66a.</p>
+        )}
         <label className="check">
           <input type="checkbox" checked={form.sealed} onChange={(e) => set("sealed", e.target.checked)} />
           <span>Carrete sellado (sin abrir)</span>
@@ -702,6 +720,9 @@ function LogPrintModal({ spool, onSave, onClose }) {
 function WeighModal({ spool, tare, setTare, onSave, onClose }) {
   const estimated = spoolRemaining(spool);
   const initial = Number(spool.initialG) || FULL_SPOOL_G;
+  // Gramos registrados de más (usos por sobre el peso inicial). `estimated` los esconde al
+  // recortar en 0, pero el ajuste tiene que devolverlos para que el restante calce con lo medido.
+  const excess = roundG(Math.max(0, spoolUsed(spool) - (Number(spool.initialG) || 0)));
   const [grams, setGrams] = useState("");
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState("");
@@ -721,7 +742,7 @@ function WeighModal({ spool, tare, setTare, onSave, onClose }) {
   const underTare = hasReading && net < 0;
   const valid = hasReading && !underTare;
   const measured = valid ? net : null;
-  const delta = valid ? roundG(estimated - measured) : null; // gramos a descontar (puede ser negativo)
+  const delta = valid ? roundG(estimated - excess - measured) : null; // gramos a descontar (puede ser negativo)
   const over = valid && measured > initial;
   const cost = valid ? gramsCost(spool, delta) : null;
 
@@ -787,6 +808,7 @@ function WeighModal({ spool, tare, setTare, onSave, onClose }) {
               <b className="mono">{delta === 0 ? "sin cambios" : `${delta > 0 ? "−" : "+"}${formatG(Math.abs(delta))}`}</b>
               {cost != null && delta !== 0 && <span className="muted small"> ({formatCLPSigned(-cost)} en valor)</span>}
             </div>
+            {excess > 0 && <div className="muted small">Incluye {formatG(excess)} que estaban registrados de más.</div>}
           </div>
         )}
         {over && (
@@ -984,8 +1006,11 @@ function CarretesView({ spools, actions, query, setQuery, sort, setSort }) {
       {visible.length === 0 ? (
         <div className="empty">
           <Icon.Spool />
-          <p>{showArchived ? "No hay carretes archivados." : "Sin carretes todavía."}</p>
-          {!showArchived && <button className="btn btn-primary" onClick={actions.newSpool}><Icon.Plus /> Agregar carrete</button>}
+          <p>{source.length > 0
+            ? "Ningún carrete coincide con la búsqueda o el filtro."
+            : showArchived ? "No hay carretes archivados." : "Sin carretes todavía."}</p>
+          {source.length > 0 && <button className="btn btn-ghost" onClick={() => { setQuery(""); setMaterial(""); }}><Icon.X /> Limpiar filtros</button>}
+          {source.length === 0 && !showArchived && <button className="btn btn-primary" onClick={actions.newSpool}><Icon.Plus /> Agregar carrete</button>}
         </div>
       ) : (
         <div className="cards">
@@ -1484,9 +1509,10 @@ function PaletteModal({ spools, onPick, onClose }) {
 }
 
 function App() {
-  const [spools, setSpools] = useLocal(SPOOLS_KEY, []);
-  const [settings, setSettings] = useLocal(SETTINGS_KEY, SETTINGS_DEFAULTS);
-  const [calc, setCalc] = useLocal(CALC_KEY, CALC_DEFAULTS);
+  const [spools, setSpools, spoolsFailed] = useLocal(SPOOLS_KEY, []);
+  const [settings, setSettings, settingsFailed] = useLocal(SETTINGS_KEY, SETTINGS_DEFAULTS);
+  const [calc, setCalc, calcFailed] = useLocal(CALC_KEY, CALC_DEFAULTS);
+  const saveFailed = spoolsFailed || settingsFailed || calcFailed;
   const [view, setView] = useState("carretes");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState(null); // {type, ...}
@@ -1523,8 +1549,15 @@ function App() {
   const addEntry = (id, entry) => setSpools((list) => list.map((s) =>
     s.id === id ? { ...s, sealed: isWeigh(entry) ? s.sealed : false, entries: [...(s.entries || []), entry] } : s));
 
-  const removeEntry = (id, entryId) => setSpools((list) => list.map((s) =>
-    s.id === id ? { ...s, entries: (s.entries || []).filter((e) => e.id !== entryId) } : s));
+  const removeEntry = (id, entryId) => {
+    const sp = spools.find((s) => s.id === id);
+    const entry = sp && (sp.entries || []).find((e) => e.id === entryId);
+    if (!entry) return;
+    const what = isWeigh(entry) ? "el pesaje" : `la impresión de ${formatG(entry.grams)}`;
+    if (!window.confirm(`¿Quitar ${what} del ${fmtDate(entry.date)} de "${sp.colorName}"? Esto no se puede deshacer.`)) return;
+    setSpools((list) => list.map((s) =>
+      s.id === id ? { ...s, entries: (s.entries || []).filter((e) => e.id !== entryId) } : s));
+  };
 
   const toggleSeal = (id) => setSpools((list) => list.map((s) => s.id === id ? { ...s, sealed: !s.sealed } : s));
 
@@ -1637,6 +1670,9 @@ function App() {
       </header>
 
       <main className="content">
+        {saveFailed && (
+          <p className="warn" role="alert"><Icon.Alert /> El navegador no pudo guardar los últimos cambios: se perderán al cerrar la página. Exporta un backup desde el menú.</p>
+        )}
         {view === "carretes" && <CarretesView spools={spools} actions={actions} query={search} setQuery={setSearch} sort={settings.sort} setSort={setSort} />}
         {view === "impresiones" && <ImpresionesView spools={spools} onRemoveEntry={removeEntry}
           onPickColor={(name) => { setSearch(name); setView("carretes"); }} />}
